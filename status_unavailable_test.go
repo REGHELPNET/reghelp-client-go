@@ -76,7 +76,7 @@ func TestGetStatus_RetriesPlainText503FromProxy(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "t1", "status": "pending"})
 	}, WithMaxRetries(1))
 
-	if _, err := cli.GetTurnstileStatus(context.Background(), "t1"); err != nil {
+	if _, err := cli.GetRecaptchaMobileStatus(context.Background(), "t1"); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 2 {
@@ -127,8 +127,11 @@ func TestPaidRequest_NotRetriedOn503(t *testing.T) {
 		writeUnavailable(w, "0")
 	}, WithMaxRetries(3))
 
-	_, err := cli.GetTurnstileToken(context.Background(), TurnstileRequest{
-		URL: "https://example.com", SiteKey: "0x4AAAAAAA",
+	_, err := cli.GetRecaptchaMobileToken(context.Background(), RecaptchaMobileRequest{
+		AppName:   "org.telegram.messenger",
+		AppDevice: AppDeviceAndroid,
+		AppKey:    "6Lc-recaptcha-site-key",
+		AppAction: "login",
 	})
 	if err == nil {
 		t.Fatal("expected an error")

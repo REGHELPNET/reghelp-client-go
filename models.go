@@ -19,7 +19,7 @@ type BalanceResponse struct {
 }
 
 // TokenResponse is the create-task response shared by Push / VoIP /
-// Email / Integrity / Recaptcha / Turnstile getToken endpoints.
+// Email / Integrity / Recaptcha getToken endpoints.
 type TokenResponse struct {
 	Status  string  `json:"status"`
 	ID      string  `json:"id"`
@@ -80,12 +80,6 @@ type RecaptchaMobileStatusResponse struct {
 	Token string `json:"token,omitempty"`
 }
 
-// TurnstileStatusResponse is the turnstile.getStatus result.
-type TurnstileStatusResponse struct {
-	StatusResponse
-	Token string `json:"token,omitempty"`
-}
-
 // AttestationStatusResponse is the attestation.getStatus result.
 //
 // On TaskStatusDone the full SignResponse payload is returned: an
@@ -103,8 +97,7 @@ type AttestationStatusResponse struct {
 
 // AnyStatus is the return type of WaitForResult — one of *PushStatusResponse,
 // *VoipStatusResponse, *EmailStatusResponse, *IntegrityStatusResponse,
-// *RecaptchaMobileStatusResponse, *TurnstileStatusResponse,
-// *AttestationStatusResponse.
+// *RecaptchaMobileStatusResponse, *AttestationStatusResponse.
 type AnyStatus interface {
 	getStatus() TaskStatus
 }
@@ -114,5 +107,4 @@ func (s *VoipStatusResponse) getStatus() TaskStatus            { return s.Status
 func (s *EmailStatusResponse) getStatus() TaskStatus           { return s.Status }
 func (s *IntegrityStatusResponse) getStatus() TaskStatus       { return s.Status }
 func (s *RecaptchaMobileStatusResponse) getStatus() TaskStatus { return s.Status }
-func (s *TurnstileStatusResponse) getStatus() TaskStatus       { return s.Status }
 func (s *AttestationStatusResponse) getStatus() TaskStatus     { return s.Status }

@@ -1,5 +1,5 @@
 // Package reghelp is the official Go SDK for the REGHelp Key API — push tokens
-// (APNS, FCM), Cloudflare Turnstile, reCAPTCHA Mobile, Google Play Integrity,
+// (APNS, FCM), reCAPTCHA Mobile, Google Play Integrity,
 // iCloud Hide My Email, Gmail OAuth and VoIP push, with typed errors,
 // configurable retries and zero external dependencies.
 //
@@ -31,6 +31,6 @@
 //	}
 //	log.Printf("push token: %s", status.(*reghelp.PushStatusResponse).Token)
 //
-// All services (Push, VoIP, Email, Integrity, Turnstile, RecaptchaMobile) are
+// All services (Push, VoIP, Email, Integrity, RecaptchaMobile) are
 // supported. See examples/basic for an end-to-end demo.
 package reghelp

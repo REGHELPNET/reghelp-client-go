@@ -4,6 +4,21 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-03
+
+### Removed
+
+- The Cloudflare Turnstile service is closed. Removed `GetTurnstileToken`,
+  `GetTurnstileStatus`, `TurnstileRequest`, `TurnstileStatusResponse` and
+  `ServiceTurnstile`; `WaitForResult` with the service name `"turnstile"` now
+  returns an `INVALID_PARAM` error. The API has answered these calls with
+  HTTP 503 since 2025-12 and is dropping the endpoints.
+- The Turnstile section and mentions in README and the package doc.
+
+### Changed
+
+- Updated the default User-Agent to `reghelp-client-go/1.5.0`.
+
 ## [1.4.0] - 2026-11-22
 
 ### Changed

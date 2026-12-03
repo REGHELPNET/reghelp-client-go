@@ -1,16 +1,18 @@
-# REGHelp Go SDK — Push Tokens (APNS, FCM), reCAPTCHA Mobile, Cloudflare Turnstile, Google Play Integrity, iCloud HME & Gmail OAuth
+# REGHelp Go SDK — Push Tokens (APNS, FCM), reCAPTCHA Mobile, Google Play Integrity, iCloud HME & Gmail OAuth
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/REGHELPNET/reghelp-client-go.svg)](https://pkg.go.dev/github.com/REGHELPNET/reghelp-client-go)
 [![Go Report Card](https://goreportcard.com/badge/github.com/REGHELPNET/reghelp-client-go)](https://goreportcard.com/report/github.com/REGHELPNET/reghelp-client-go)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Current release / Текущий релиз: **v1.4.0**.
+Current release / Текущий релиз: **v1.5.0**.
 
 ```bash
-go get github.com/REGHELPNET/reghelp-client-go@v1.4.0
+go get github.com/REGHELPNET/reghelp-client-go@v1.5.0
 ```
 
-Official Go client for the **REGHelp Key API**. Automate APNS / FCM push tokens, Google Play Integrity attestation, Cloudflare Turnstile, reCAPTCHA Mobile, iCloud Hide My Email and Gmail OAuth flows from idiomatic Go — context-first, typed errors, zero dependencies (stdlib only), production-tested. Drop-in companion to the Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client) for teams that need an `async`/`await`-style Go API for QA automation, mobile attestation, Telegram bot registration and backend integration tests.
+**v1.5.0** removes the closed Cloudflare Turnstile service: `GetTurnstileToken`, `GetTurnstileStatus`, `TurnstileRequest`, `TurnstileStatusResponse` and `ServiceTurnstile` are gone. The API has answered these calls with HTTP 503 since 2025-12. / В **v1.5.0** удалён закрытый сервис Cloudflare Turnstile вместе с перечисленными именами; API отвечал на эти вызовы HTTP 503 с декабря 2025 года.
+
+Official Go client for the **REGHelp Key API**. Automate APNS / FCM push tokens, Google Play Integrity attestation, reCAPTCHA Mobile, iCloud Hide My Email and Gmail OAuth flows from idiomatic Go — context-first, typed errors, zero dependencies (stdlib only), production-tested. Drop-in companion to the Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client) for teams that need an `async`/`await`-style Go API for QA automation, mobile attestation, Telegram bot registration and backend integration tests.
 
 > Russian version below / Русская версия ниже.
 
@@ -37,7 +39,7 @@ Official Go client for the **REGHelp Key API**. Automate APNS / FCM push tokens,
 ### 🚀 Features
 
 - **Push Token API** — APNS, FCM, Telegram iOS / Android / TG-X / TG-Beta push tokens, VoIP push tokens.
-- **CAPTCHA API** — Cloudflare Turnstile, reCAPTCHA Mobile, status polling, configurable proxy per request.
+- **CAPTCHA API** — reCAPTCHA Mobile, status polling, configurable proxy per request.
 - **Device Attestation** — Google Play Integrity Classic (MEETS_STRONG_INTEGRITY) and Standard / Express (MEETS_DEVICE_INTEGRITY) flows.
 - **Provider registrar (WhatsApp / Snapchat)** — bind a server-owned Android profile to a client registrar session, then create Play Integrity + Key Attestation on that *same* pinned device: `StartRegistrar`, `GetRegistrarBinding`, `GetProviderAppParams`, `GetBoundIntegrityToken` / `GetBoundIntegrityStatus`, `GetBoundAttestationToken` / `GetBoundAttestationStatus`. Pass `RequestID` for idempotent task creation (sent as `Idempotency-Key`).
 - **Email API** — iCloud Hide My Email, Gmail OAuth, verification code polling.
@@ -227,23 +229,11 @@ res, _ := cli.WaitForResult(ctx, task.ID, reghelp.ServiceRecaptcha, 2*time.Minut
 token := res.(*reghelp.RecaptchaMobileStatusResponse).Token
 ```
 
-#### 🔐 Cloudflare Turnstile
-
-```go
-task, _ := cli.GetTurnstileToken(ctx, reghelp.TurnstileRequest{
-    URL:     "https://example.com/page",
-    SiteKey: "0x4AAAA...",
-    Action:  "login",
-})
-res, _ := cli.WaitForResult(ctx, task.ID, reghelp.ServiceTurnstile, 2*time.Minute, 2*time.Second)
-token := res.(*reghelp.TurnstileStatusResponse).Token
-```
-
 #### 🔄 Polling
 
 ```go
 status, err := cli.WaitForResult(ctx, task.ID,
-    reghelp.ServicePush,                  // push / email / integrity / recaptcha / turnstile / voip
+    reghelp.ServicePush,                  // push / email / integrity / recaptcha / voip
     180*time.Second,                      // total timeout
     2*time.Second,                        // poll interval
 )
@@ -342,12 +332,12 @@ REGHELP_API_KEY=your_key go run ./examples/basic
 
 ## 🇷🇺 Русская версия
 
-Официальный Go SDK для **REGHelp Key API** — push-токены (APNS / FCM), Cloudflare Turnstile, reCAPTCHA Mobile, Google Play Integrity, iCloud Hide My Email и Gmail OAuth. Типизированные ошибки, контекст-первый API, нулевые внешние зависимости (только стандартная библиотека). Подходит для автоматизации регистраций Telegram-аккаунтов на iOS / Android / TG-X / TG-Beta, мобильной аттестации устройств и backend-интеграционных тестов. Пара к Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client).
+Официальный Go SDK для **REGHelp Key API** — push-токены (APNS / FCM), reCAPTCHA Mobile, Google Play Integrity, iCloud Hide My Email и Gmail OAuth. Типизированные ошибки, контекст-первый API, нулевые внешние зависимости (только стандартная библиотека). Подходит для автоматизации регистраций Telegram-аккаунтов на iOS / Android / TG-X / TG-Beta, мобильной аттестации устройств и backend-интеграционных тестов. Пара к Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client).
 
 ### 🚀 Возможности
 
 - Push-токены: APNS, FCM, Telegram iOS / Android Official / TG-X / TG-Beta, VoIP push (iOS).
-- CAPTCHA: Cloudflare Turnstile и reCAPTCHA Mobile с опциональным прокси на каждую задачу.
+- CAPTCHA: reCAPTCHA Mobile с опциональным прокси на каждую задачу.
 - Play Integrity: Classic (MEETS_STRONG_INTEGRITY) и Standard / Express (MEETS_DEVICE_INTEGRITY).
 - Email: iCloud Hide My Email и Gmail OAuth с автоматическим ожиданием кода.
 - Идиоматический Go: `context.Context`-first, типизированные ошибки через `errors.Is` / `errors.As`, безопасность для конкурентного использования.
@@ -407,7 +397,6 @@ func main() {
 | `await client.get_email_stock("tg", EmailType.ICLOUD)` | `cli.GetEmailStock(ctx, "tg", reghelp.EmailTypeICloud)` |
 | `await client.get_integrity_token(...)` | `cli.GetIntegrityToken(ctx, req)` |
 | `await client.get_recaptcha_mobile_token(...)` | `cli.GetRecaptchaMobileToken(ctx, req)` |
-| `await client.get_turnstile_token(...)` | `cli.GetTurnstileToken(ctx, req)` |
 | `await client.wait_for_result(id, service, ...)` | `cli.WaitForResult(ctx, id, service, ...)` |
 
 ### 🚨 Обработка ошибок

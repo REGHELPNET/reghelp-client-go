@@ -75,7 +75,6 @@ const (
 	ServiceEmail       Service = "email"
 	ServiceIntegrity   Service = "integrity"
 	ServiceRecaptcha   Service = "recaptcha"
-	ServiceTurnstile   Service = "turnstile"
 	ServiceVoIP        Service = "voip"
 	ServiceAttestation Service = "attestation"
 )

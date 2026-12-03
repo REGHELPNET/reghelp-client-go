@@ -94,8 +94,6 @@ func (c *Client) pollStatus(ctx context.Context, service Service, taskID string)
 		return c.GetIntegrityStatus(ctx, taskID)
 	case ServiceRecaptcha:
 		return c.GetRecaptchaMobileStatus(ctx, taskID)
-	case ServiceTurnstile:
-		return c.GetTurnstileStatus(ctx, taskID)
 	case ServiceVoIP:
 		return c.GetVoIPStatus(ctx, taskID)
 	case ServiceAttestation:
