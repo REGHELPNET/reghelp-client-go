@@ -110,7 +110,11 @@ type BoundIntegrityStatusResponse struct {
 
 // BoundAttestationStatusResponse is an Android Key Attestation result tied to a
 // binding. On TaskStatusDone the SignResponse payload is populated
-// (Authorization = base64 chain DER, optional Sign, leaf private key, keybox id).
+// (Authorization = base64 chain DER, optional Sign, leaf private key).
+// KeyboxDeviceID is an opaque "kb_<hex>" token for the keybox serving this
+// session: steady while the session keeps it, different after a rebind,
+// unrelated to what another session is told about the same keybox, and empty
+// when none is bound.
 type BoundAttestationStatusResponse struct {
 	ID                 string         `json:"id,omitempty"`
 	Status             TaskStatus     `json:"status"`
