@@ -84,9 +84,10 @@ type RecaptchaMobileStatusResponse struct {
 //
 // On TaskStatusDone the full SignResponse payload is returned: an
 // X.509 certificate chain (base64-encoded DER concatenation), the
-// optional ECDSA signature over the request's enc field, the leaf
-// private key (PKCS#8 / base64), and the keybox device id used for
-// debugging which keybox served the request.
+// optional ECDSA signature over the request's enc field, and the leaf
+// private key (PKCS#8 / base64). KeyboxDeviceID stays empty: the server
+// no longer discloses which keybox served a plain attestation task. Only
+// the registrar flow reports the keybox bound to a session.
 type AttestationStatusResponse struct {
 	StatusResponse
 	Authorization     string `json:"authorization,omitempty"`
