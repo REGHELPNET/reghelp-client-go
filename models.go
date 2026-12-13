@@ -62,8 +62,8 @@ type ReceivedPush struct {
 	PushType  int    `json:"pushType,omitempty"`
 	MessageID string `json:"messageId"`
 	// Payload is the body as the transport delivered it. Registered with a
-	// secret -- mandatory for FCM and VoIP -- Telegram encrypts it and only
-	// that key reads it; without one the alert is in the clear. A body that is
+	// secret -- mandatory for FCM and VoIP -- the ciphertext arrives in a "p"
+	// field and only that key reads it; without one the alert is in the clear. A body that is
 	// not a JSON object arrives as {"raw": "<base64>"}.
 	Payload map[string]any `json:"payload,omitempty"`
 }
