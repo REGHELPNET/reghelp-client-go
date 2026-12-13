@@ -175,6 +175,13 @@ every task even within one platform, so check `Listened()` before waiting on a
 code. `PushesCount` is everything that arrived, while `Pushes` holds the last
 few bodies -- `Dropped()` says how many were pushed out.
 
+Plain or encrypted is decided by your device registration.
+`account.registerDevice` takes a `secret`: without one, which plain APNs
+(`token_type=1`) allows, Telegram sends the alert in the clear and the code is
+in `aps.alert`; with a 256-byte key -- mandatory for FCM (`token_type=2`) and
+VoIP (`token_type=9`) -- Telegram encrypts the body, and only the holder of
+that key can read it. We never see your key and cannot decrypt for you.
+
 Full endpoint reference, response fields and stop codes:
 <https://reghelp.net/api-docs#push-getpushes>.
 

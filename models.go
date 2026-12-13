@@ -61,8 +61,10 @@ type ReceivedPush struct {
 	// PushType is the APNs notification type, 8 for a message; 0 when absent.
 	PushType  int    `json:"pushType,omitempty"`
 	MessageID string `json:"messageId"`
-	// Payload is the body as the transport delivered it. A body that is not a
-	// JSON object arrives as {"raw": "<base64>"}.
+	// Payload is the body as the transport delivered it. Registered with a
+	// secret -- mandatory for FCM and VoIP -- Telegram encrypts it and only
+	// that key reads it; without one the alert is in the clear. A body that is
+	// not a JSON object arrives as {"raw": "<base64>"}.
 	Payload map[string]any `json:"payload,omitempty"`
 }
 
