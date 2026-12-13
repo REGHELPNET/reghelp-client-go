@@ -175,6 +175,9 @@ every task even within one platform, so check `Listened()` before waiting on a
 code. `PushesCount` is everything that arrived, while `Pushes` holds the last
 few bodies -- `Dropped()` says how many were pushed out.
 
+Full endpoint reference, response fields and stop codes:
+<https://reghelp.net/api-docs#push-getpushes>.
+
 ##### Marking a failed push for refund
 
 ```go
