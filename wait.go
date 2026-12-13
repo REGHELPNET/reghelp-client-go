@@ -102,3 +102,82 @@ func (c *Client) pollStatus(ctx context.Context, service Service, taskID string)
 		return nil, &Error{Code: "INVALID_PARAM", Message: "unknown service: " + string(service)}
 	}
 }
+
+// WaitForPush polls /push/getPushes until a notification arrives or reception
+// ends, the deadline elapses, or ctx is canceled.
+//
+// timeout 0 → 90s; pollInterval 0 → 2s.
+//
+// It returns as soon as there is something to read, so a caller waiting for a
+// verification code gets it without waiting out the whole window. It returns
+// just as readily when nothing can arrive any more -- reception closed, or the
+// task was never listened on -- instead of polling to the deadline for an
+// answer that cannot change.
+//
+// On timeout, while the window is still open and empty, returns an error
+// matching ErrTimeout (use errors.Is). A temporary HTTP 503 does not end the
+// wait: polling continues until the deadline, as in [Client.WaitForResult].
+func (c *Client) WaitForPush(
+	ctx context.Context,
+	taskID string,
+	timeout time.Duration,
+	pollInterval time.Duration,
+) (*PushListResponse, error) {
+	if timeout <= 0 {
+		timeout = 90 * time.Second
+	}
+	if pollInterval <= 0 {
+		pollInterval = 2 * time.Second
+	}
+
+	deadline := time.Now().Add(timeout)
+	// One poll may itself repeat a 503 and wait for Retry-After, so every poll
+	// runs under the wait deadline, not only under the caller's ctx.
+	pollCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	var lastUnavailable error
+	timedOut := func() error {
+		if lastUnavailable != nil {
+			return fmt.Errorf("%w (last read: %v)", ErrTimeout, lastUnavailable)
+		}
+		return ErrTimeout
+	}
+
+	for {
+		pause := pollInterval
+		received, err := c.GetPushes(pollCtx, taskID)
+		switch {
+		case err == nil:
+			// Something to read, or nothing more can come: either way, done.
+			if len(received.Pushes) > 0 || received.Finished() || !received.Listened() {
+				return received, nil
+			}
+			lastUnavailable = nil
+		case ctx.Err() == nil && pollCtx.Err() != nil:
+			// Our own deadline cut the poll short, not the caller's ctx.
+			return nil, timedOut()
+		case errors.Is(err, ErrUnavailable) && ctx.Err() == nil:
+			// The read failed, the task did not: keep polling until the
+			// caller's own deadline instead of giving the task up.
+			var apiErr *Error
+			if errors.As(err, &apiErr) && apiErr.RetryAfter > pause {
+				pause = apiErr.RetryAfter
+			}
+			lastUnavailable = err
+		default:
+			return nil, err
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return nil, timedOut()
+		}
+		if pause > remaining {
+			pause = remaining
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(pause):
+		}
+	}
+}

@@ -4,6 +4,37 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-13
+
+### Added
+
+- `GetPushes(ctx, taskID)` reads the notifications received on an issued push
+  token from `GET /push/getPushes`, and `WaitForPush(ctx, taskID, timeout,
+  pollInterval)` polls it until a notification arrives or reception ends. Both
+  are free: the paid result of a push task is the token, and these calls never
+  change the task, charge or refund -- unlike `GetPushStatus`, which may still
+  run a stale-timeout refund.
+- Types `PushListResponse` and `ReceivedPush`, with `Listened()`, `Finished()`
+  and `Dropped()` for the three questions a caller actually has: was anything
+  listening, can anything still arrive, and how many bodies were pushed out
+  past the stored limit.
+
+### Changed
+
+- A 503 on `/push/getPushes` is now repeated like one on a `getStatus` read:
+  both are GET reads that write nothing, so a failed read is not a lost
+  request. Before this, a 503 there surfaced at once and ended a wait.
+- `PushStatusResponse` is unchanged: notifications never appear on
+  `/push/getStatus`.
+- Default User-Agent is now `reghelp-client-go/1.6.0`.
+
+### Notes
+
+- Reception works on iOS (APNs) and is being rolled out on Android (FCM). A
+  window does not open for every task even within one platform, so
+  `PushesUntil` can be nil -- that is a normal answer, and `Listened()` is the
+  method to check before waiting on a verification code.
+
 ## [1.5.0] - 2026-12-03
 
 ### Removed

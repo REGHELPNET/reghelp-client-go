@@ -4,13 +4,13 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/REGHELPNET/reghelp-client-go)](https://goreportcard.com/report/github.com/REGHELPNET/reghelp-client-go)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Current release / Текущий релиз: **v1.5.0**.
+Current release / Текущий релиз: **v1.6.0**.
 
 ```bash
-go get github.com/REGHELPNET/reghelp-client-go@v1.5.0
+go get github.com/REGHELPNET/reghelp-client-go@v1.6.0
 ```
 
-**v1.5.0** removes the closed Cloudflare Turnstile service: `GetTurnstileToken`, `GetTurnstileStatus`, `TurnstileRequest`, `TurnstileStatusResponse` and `ServiceTurnstile` are gone. The API has answered these calls with HTTP 503 since 2025-12. / В **v1.5.0** удалён закрытый сервис Cloudflare Turnstile вместе с перечисленными именами; API отвечал на эти вызовы HTTP 503 с декабря 2025 года.
+**v1.6.0** adds `GetPushes` and `WaitForPush`: the notifications received on an issued push token, read from `GET /push/getPushes`. Free, and they write nothing. Reception works on iOS (APNs) and is being rolled out on Android (FCM). / В **v1.6.0** добавлены `GetPushes` и `WaitForPush` — уведомления, принятые на выданный push-токен, с адреса `GET /push/getPushes`. Бесплатно, и ничего не пишут. Приём работает на iOS (APNs), на Android (FCM) разворачивается.
 
 Official Go client for the **REGHelp Key API**. Automate APNS / FCM push tokens, Google Play Integrity attestation, reCAPTCHA Mobile, iCloud Hide My Email and Gmail OAuth flows from idiomatic Go — context-first, typed errors, zero dependencies (stdlib only), production-tested. Drop-in companion to the Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client) for teams that need an `async`/`await`-style Go API for QA automation, mobile attestation, Telegram bot registration and backend integration tests.
 
@@ -141,6 +141,39 @@ st, _ := cli.GetPushStatus(ctx, task.ID)
 | Telegram Android Official (Google Play) | `tg` | `AppDeviceAndroid` |
 | Telegram Android Official (Beta) | `tg_beta` | `AppDeviceAndroid` |
 | Telegram X (Challegram) | `tg_x` | `AppDeviceAndroid` |
+
+##### Notifications received on the token
+
+After a token is issued the worker keeps its APNs or FCM session open for a
+while and stores whatever arrives on it -- a Telegram verification code, for
+instance. Free: the token is the paid result, and reading the bodies never
+changes the task, charges or refunds.
+
+```go
+received, err := cli.WaitForPush(ctx, task.ID, 90*time.Second, 2*time.Second)
+switch {
+case err != nil:
+    log.Printf("no notification: %v", err)
+case !received.Listened():
+    log.Print("nothing listened on this task: no window")
+case len(received.Pushes) > 0:
+    body := received.Pushes[0]
+    log.Printf("%s type=%d: %v", body.ReceivedAt, body.PushType, body.Payload)
+default:
+    log.Printf("reception ended: %s", received.PushesClosed)
+}
+
+// Or one snapshot, without waiting:
+snapshot, _ := cli.GetPushes(ctx, task.ID)
+```
+
+`WaitForPush` returns as soon as there is something to read, or as soon as
+nothing more can arrive: reception closed (`PushesClosed`), or there was no
+window at all (`PushesUntil` nil, `Listened()` false). Reception works on iOS
+(APNs) and is being rolled out on Android (FCM); a window does not open for
+every task even within one platform, so check `Listened()` before waiting on a
+code. `PushesCount` is everything that arrived, while `Pushes` holds the last
+few bodies -- `Dropped()` says how many were pushed out.
 
 ##### Marking a failed push for refund
 
@@ -398,6 +431,8 @@ func main() {
 | `await client.get_integrity_token(...)` | `cli.GetIntegrityToken(ctx, req)` |
 | `await client.get_recaptcha_mobile_token(...)` | `cli.GetRecaptchaMobileToken(ctx, req)` |
 | `await client.wait_for_result(id, service, ...)` | `cli.WaitForResult(ctx, id, service, ...)` |
+| `await client.get_pushes(id)` | `cli.GetPushes(ctx, id)` |
+| `await client.wait_for_push(id, ...)` | `cli.WaitForPush(ctx, id, ...)` |
 
 ### 🚨 Обработка ошибок
 

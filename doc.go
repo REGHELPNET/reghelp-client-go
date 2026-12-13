@@ -31,6 +31,10 @@
 //	}
 //	log.Printf("push token: %s", status.(*reghelp.PushStatusResponse).Token)
 //
+// Notifications that arrive on an issued push token are read separately, with
+// GetPushes and WaitForPush: the paid result of a push task is the token, so
+// those calls are free and write nothing.
+//
 // All services (Push, VoIP, Email, Integrity, RecaptchaMobile) are
 // supported. See examples/basic for an end-to-end demo.
 package reghelp

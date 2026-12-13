@@ -98,7 +98,7 @@ func New(apiKey string, opts ...Option) *Client {
 		httpClient: &http.Client{Timeout: 30 * time.Second},
 		maxRetries: 3,
 		retryDelay: time.Second,
-		userAgent:  "reghelp-client-go/1.5.0",
+		userAgent:  "reghelp-client-go/1.6.0",
 	}
 	for _, o := range opts {
 		o(c)
@@ -207,11 +207,11 @@ func (c *Client) doMethod(
 			return nil, lastErr
 		}
 
-		// HTTP 503 on a read-only getStatus poll is temporary (the task store
+		// HTTP 503 on a read-only poll is temporary (the task store
 		// could not be read, or a proxy answered instead of the API): repeat
 		// it. A disabled service or maintenance mode is deliberate and falls
 		// through to the normal mapping below.
-		if resp.StatusCode == http.StatusServiceUnavailable && isStatusPoll(method, endpoint) {
+		if resp.StatusCode == http.StatusServiceUnavailable && isReadOnlyPoll(method, endpoint) {
 			var envelope map[string]any
 			_ = json.Unmarshal(body, &envelope) // body may be plain text from a proxy
 			code := firstNonEmpty(asString(envelope["id"]), asString(envelope["detail"]))
@@ -295,10 +295,18 @@ func retryAfter(raw string) (d time.Duration, ok bool) {
 	return time.Duration(secs) * time.Second, true
 }
 
-// isStatusPoll reports whether the request is a read-only `.../getStatus`
-// call, which is safe to repeat.
-func isStatusPoll(method, endpoint string) bool {
-	return method == http.MethodGet && strings.HasSuffix(strings.TrimRight(endpoint, "/"), "/getStatus")
+// isReadOnlyPoll reports whether the request is one of the GET reads a client
+// polls, which are safe to repeat.
+//
+// `.../getStatus` and `/push/getPushes`: neither creates a task, moves money
+// nor writes anything, so a 503 on them is a failed read rather than a lost
+// request, and repeating it cannot cost the caller twice.
+func isReadOnlyPoll(method, endpoint string) bool {
+	if method != http.MethodGet {
+		return false
+	}
+	path := strings.TrimRight(endpoint, "/")
+	return strings.HasSuffix(path, "/getStatus") || strings.HasSuffix(path, "/getPushes")
 }
 
 // sleepCtx waits for d or until ctx is done, whichever comes first.

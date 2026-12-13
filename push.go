@@ -46,6 +46,31 @@ func (c *Client) GetPushStatus(ctx context.Context, taskID string) (*PushStatusR
 	return out, nil
 }
 
+// GetPushes reads the notifications received on an issued push token.
+//
+// A separate endpoint from [Client.GetPushStatus] on purpose: the paid result of
+// a push task is the token, so this call never changes the task, charges or
+// refunds, and it may be polled faster than the status.
+//
+// A nil PushesUntil means the task was not listened on, and no notification can
+// ever appear for it -- reception works on iOS (APNs) and is being rolled out on
+// Android (FCM), and even within one platform a task can land on a node without
+// it, which is a normal answer rather than an error. A non-empty PushesClosed
+// means reception has stopped and polling can end.
+//
+// A /pushVoip/getToken task id is accepted too.
+func (c *Client) GetPushes(ctx context.Context, taskID string) (*PushListResponse, error) {
+	raw, err := c.do(ctx, "/push/getPushes", map[string]string{"id": taskID}, taskID, true)
+	if err != nil {
+		return nil, err
+	}
+	out := &PushListResponse{}
+	if err := decode(raw, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SetPushStatusResult is the parsed envelope returned by SetPushStatus.
 type SetPushStatusResult struct {
 	Success bool

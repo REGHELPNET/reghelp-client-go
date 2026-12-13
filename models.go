@@ -55,6 +55,58 @@ type PushStatusResponse struct {
 	Token string `json:"token,omitempty"`
 }
 
+// ReceivedPush is one notification the worker received on an issued push token.
+type ReceivedPush struct {
+	ReceivedAt time.Time `json:"receivedAt"`
+	// PushType is the APNs notification type, 8 for a message; 0 when absent.
+	PushType  int    `json:"pushType,omitempty"`
+	MessageID string `json:"messageId"`
+	// Payload is the body as the transport delivered it. A body that is not a
+	// JSON object arrives as {"raw": "<base64>"}.
+	Payload map[string]any `json:"payload,omitempty"`
+}
+
+// PushListResponse is the push.getPushes result: the notifications received on
+// the token of one push task.
+//
+// Separate from [PushStatusResponse] on purpose. The paid result of a push task
+// is the token; reception is an add-on, and reading it never changes the task,
+// charges or refunds.
+//
+// Status is a plain string rather than [TaskStatus] so a value this client does
+// not know cannot turn a readable answer into a decode error; it still compares
+// equal to the TaskStatus constants.
+type PushListResponse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	// Pushes holds up to 8 most recent bodies, in arrival order.
+	Pushes []ReceivedPush `json:"pushes,omitempty"`
+	// PushesUntil is the end of the reception window, UTC. Nil means nothing
+	// listened on this task, so no notification can ever appear for it.
+	// Reception works on iOS (APNs) and is being rolled out on Android (FCM),
+	// and even within one platform a task can land on a node without it.
+	PushesUntil *time.Time `json:"pushesUntil,omitempty"`
+	// PushesClosed is why reception stopped: window, limit, transport,
+	// protocol, proxy_window, listener_busy, cancelled, shutdown, disabled.
+	PushesClosed string `json:"pushesClosed,omitempty"`
+	// PushesCount is everything that arrived, bodies already dropped included.
+	PushesCount int `json:"pushesCount"`
+}
+
+// Listened reports whether the worker listened on this token at all.
+func (r *PushListResponse) Listened() bool { return r.PushesUntil != nil }
+
+// Finished reports whether nothing more can arrive, so polling can stop.
+func (r *PushListResponse) Finished() bool { return r.PushesClosed != "" }
+
+// Dropped reports how many bodies arrived but are no longer stored.
+func (r *PushListResponse) Dropped() int {
+	if n := r.PushesCount - len(r.Pushes); n > 0 {
+		return n
+	}
+	return 0
+}
+
 // VoipStatusResponse is the pushVoip.getStatus result.
 type VoipStatusResponse struct {
 	StatusResponse
