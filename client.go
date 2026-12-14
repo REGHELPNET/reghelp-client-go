@@ -98,7 +98,7 @@ func New(apiKey string, opts ...Option) *Client {
 		httpClient: &http.Client{Timeout: 30 * time.Second},
 		maxRetries: 3,
 		retryDelay: time.Second,
-		userAgent:  "reghelp-client-go/1.6.0",
+		userAgent:  "reghelp-client-go/1.6.1",
 	}
 	for _, o := range opts {
 		o(c)

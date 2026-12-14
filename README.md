@@ -4,10 +4,10 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/REGHELPNET/reghelp-client-go)](https://goreportcard.com/report/github.com/REGHELPNET/reghelp-client-go)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Current release / Текущий релиз: **v1.6.0**.
+Current release / Текущий релиз: **v1.6.1**.
 
 ```bash
-go get github.com/REGHELPNET/reghelp-client-go@v1.6.0
+go get github.com/REGHELPNET/reghelp-client-go@v1.6.1
 ```
 
 **v1.6.0** adds `GetPushes` and `WaitForPush`: the notifications received on an issued push token, read from `GET /push/getPushes`. Free, and they write nothing. Reception works on iOS (APNs) and is being rolled out on Android (FCM). / В **v1.6.0** добавлены `GetPushes` и `WaitForPush` — уведомления, принятые на выданный push-токен, с адреса `GET /push/getPushes`. Бесплатно, и ничего не пишут. Приём работает на iOS (APNs), на Android (FCM) разворачивается.
