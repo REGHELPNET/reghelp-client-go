@@ -1,513 +1,739 @@
-# REGHelp Go SDK — Push Tokens (APNS, FCM), reCAPTCHA Mobile, Google Play Integrity, iCloud HME & Gmail OAuth
+# REGHelp Go Client
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/REGHELPNET/reghelp-client-go.svg)](https://pkg.go.dev/github.com/REGHELPNET/reghelp-client-go)
-[![Go Report Card](https://goreportcard.com/badge/github.com/REGHELPNET/reghelp-client-go)](https://goreportcard.com/report/github.com/REGHELPNET/reghelp-client-go)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Go](https://img.shields.io/badge/go-1.22%2B-00ADD8.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
-Current release / Текущий релиз: **v1.6.3**.
-
-```bash
-go get github.com/REGHELPNET/reghelp-client-go@v1.6.3
-```
-
-**v1.6.3** adds `GetPushes` and `WaitForPush`: the notifications received on an issued push token, read from `GET /push/getPushes`. Free, and they write nothing. Reception works on iOS (APNs) and on Android (FCM); whether a body is readable depends on the `secret` you registered the token with, not on the platform.
-
-Official Go client for the **REGHelp Key API**. Automate APNS / FCM push tokens, Google Play Integrity attestation, reCAPTCHA Mobile, iCloud Hide My Email and Gmail OAuth flows from idiomatic Go — context-first, typed errors, zero dependencies (stdlib only), production-tested. Drop-in companion to the Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client) for teams that need an `async`/`await`-style Go API for QA automation, mobile attestation, Telegram bot registration and backend integration tests.
-
-> Russian version below / Русская версия ниже.
-
----
-
-## 📑 Table of contents / Содержание
-
-- [English](#-english)
-  - [Features](#-features)
-  - [Installation](#-installation)
-  - [Quick start](#-quick-start)
-  - [API reference](#-api-reference)
-  - [Error handling](#-error-handling)
-  - [Configuration](#-configuration)
-  - [Examples](#-examples)
-- [Русская версия](#-русская-версия)
-- [FAQ](#-faq)
-- [License](#-license)
-
----
-
-## 🇬🇧 English
-
-### 🚀 Features
-
-- **Push Token API** — APNS, FCM, Telegram iOS / Android / TG-X / TG-Beta push tokens, VoIP push tokens.
-- **CAPTCHA API** — reCAPTCHA Mobile, status polling, configurable proxy per request.
-- **Device Attestation** — Google Play Integrity Classic (MEETS_STRONG_INTEGRITY) and Standard / Express (MEETS_DEVICE_INTEGRITY) flows.
-- **Provider registrar (WhatsApp / Snapchat)** — bind a server-owned Android profile to a client registrar session, then create Play Integrity + Key Attestation on that *same* pinned device: `StartRegistrar`, `GetRegistrarBinding`, `GetProviderAppParams`, `GetBoundIntegrityToken` / `GetBoundIntegrityStatus`, `GetBoundAttestationToken` / `GetBoundAttestationStatus`. Pass `RequestID` for idempotent task creation (sent as `Idempotency-Key`).
-- **Email API** — iCloud Hide My Email, Gmail OAuth, verification code polling.
-- **Idiomatic Go** — `context.Context` first arg, typed errors via `errors.Is` / `errors.As`, no global state, safe for concurrent use.
-- **Zero deps** — only `net/http`, `encoding/json` and friends. Drop into any Go project without dependency surface.
-- **Retry & backoff** — automatic retry on HTTP 429 and network errors with exponential backoff + jitter; status polls also survive a temporary HTTP 503 and honour `Retry-After`.
-- **Webhook support** — pass a callback URL when creating any task to skip polling.
-
-Built for backend engineers, mobile QA automation teams and Telegram bot developers who need a typed Go SDK for REGHelp services.
-
-### 📦 Installation
+Go client for the REGHelp Key API (`https://api.reghelp.net`): push and VoIP
+push tokens, notifications received on an issued token, iCloud and Gmail
+addresses with verification codes, Google Play Integrity tokens, Android Key
+Attestation, reCAPTCHA Mobile and the provider registrar API. Standard library
+only.
 
 ```bash
 go get github.com/REGHELPNET/reghelp-client-go@latest
 ```
 
-Requires Go **1.22** or newer (uses `net/http.ServeMux`-style ergonomics, but only stdlib).
+```go
+import "github.com/REGHELPNET/reghelp-client-go" // package reghelp
+```
 
-### 🔧 Quick start
+Русская версия — [ниже](#русская-версия).
+
+## Contents
+
+1. [Quick start](#quick-start)
+2. [API key](#api-key)
+3. [Client setup](#client-setup)
+4. [How tasks work](#how-tasks-work)
+5. [Balance](#balance)
+6. [Push tokens](#push-tokens)
+7. [Notifications received on a token](#notifications-received-on-a-token)
+8. [VoIP push tokens](#voip-push-tokens)
+9. [Email](#email)
+10. [Play Integrity](#play-integrity)
+11. [Android Key Attestation](#android-key-attestation)
+12. [reCAPTCHA Mobile](#recaptcha-mobile)
+13. [Provider registrar API](#provider-registrar-api)
+14. [Webhooks](#webhooks)
+15. [Automatic retries](#automatic-retries)
+16. [Errors](#errors)
+
+## Quick start
 
 ```go
 package main
 
 import (
-    "context"
-    "log"
-    "time"
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"time"
 
-    "github.com/REGHELPNET/reghelp-client-go"
+	"github.com/REGHELPNET/reghelp-client-go"
 )
 
 func main() {
-    cli := reghelp.New("your_api_key")
-    ctx := context.Background()
+	cli := reghelp.New(os.Getenv("REGHELP_API_KEY"))
+	ctx := context.Background()
 
-    // Check balance.
-    bal, err := cli.GetBalance(ctx)
-    if err != nil {
-        log.Fatal(err)
-    }
-    log.Printf("balance: %.4f %s", bal.Balance, bal.Currency)
+	bal, err := cli.GetBalance(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Printf("balance: %.4f %s\n", bal.Balance, bal.Currency)
 
-    // Get a Telegram iOS push token.
-    task, err := cli.GetPushToken(ctx, reghelp.PushTokenRequest{
-        AppName:   "tgiOS",
-        AppDevice: reghelp.AppDeviceIOS,
-    })
-    if err != nil {
-        log.Fatal(err)
-    }
-    log.Printf("task created: %s", task.ID)
+	task, err := cli.GetPushToken(ctx, reghelp.PushTokenRequest{
+		AppName:   "tgiOS",
+		AppDevice: reghelp.AppDeviceIOS,
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
 
-    // Wait for the result.
-    status, err := cli.WaitForResult(ctx, task.ID, reghelp.ServicePush,
-        180*time.Second, 2*time.Second)
-    if err != nil {
-        log.Fatal(err)
-    }
-    push := status.(*reghelp.PushStatusResponse)
-    log.Printf("push token: %s", push.Token)
+	res, err := cli.WaitForResult(ctx, task.ID, reghelp.ServicePush, 180*time.Second, 2*time.Second)
+	if err != nil {
+		log.Fatal(err)
+	}
+	st := res.(*reghelp.PushStatusResponse)
+	if st.Status == reghelp.TaskStatusDone {
+		fmt.Println("push token:", st.Token)
+	} else {
+		fmt.Println("task failed:", st.Message)
+	}
 }
 ```
 
-### 📚 API reference
+A runnable version is in [`examples/basic`](examples/basic):
+`REGHELP_API_KEY=your_key go run ./examples/basic`.
 
-#### Client construction
+## API key
+
+Sign up at [reghelp.net](https://reghelp.net), top up the balance and copy the
+API key from your dashboard. Every request carries it as the `apiKey` query
+parameter; the client adds it for you. The client does not read environment
+variables: pass the key to `reghelp.New` yourself.
+
+## Client setup
 
 ```go
-cli := reghelp.New("api_key",
-    reghelp.WithBaseURL("https://api.reghelp.net"),    // default
-    reghelp.WithTimeout(45*time.Second),               // default 30s
-    reghelp.WithMaxRetries(5),                         // default 3
-    reghelp.WithRetryDelay(2*time.Second),             // default 1s
-    reghelp.WithUserAgent("my-bot/1.0"),
-    reghelp.WithHTTPClient(custom),                    // optional
+cli := reghelp.New(apiKey,
+	reghelp.WithBaseURL("https://api.reghelp.net"), // default
+	reghelp.WithTimeout(45*time.Second),            // per HTTP request, default 30s
+	reghelp.WithMaxRetries(3),                      // default 3, 0 disables retries
+	reghelp.WithRetryDelay(time.Second),            // base delay, default 1s
+	reghelp.WithUserAgent("my-app/1.0"),            // default reghelp-client-go/<version>
 )
 ```
 
-#### 📱 Push tokens (APNS, FCM)
+`WithHTTPClient(h *http.Client)` replaces the HTTP client. Options apply in
+order: a `WithTimeout` placed after `WithHTTPClient` changes that client's
+`Timeout`, one placed before it has no effect.
+
+`cli.HealthCheck(ctx)` sends `GET /health` without the API key and returns
+`true` on HTTP 200. `cli.BaseURL()` returns the configured base URL.
+
+Every method takes a `context.Context`; cancel it to stop a call or a wait.
+
+## How tasks work
+
+Every paid service works the same way:
+
+1. A `Get…Token` / `GetEmail` call creates a task and returns its `ID`, the
+   `Price` and your remaining `Balance`.
+2. You read the result with the matching `Get…Status(ctx, taskID)` call, wait
+   for it with `WaitForResult`, or receive a [webhook](#webhooks).
+
+Task statuses (`TaskStatus`): `wait`, `pending`, `submitted`, `running`,
+`processing`, `done`, `error`. Only `done` and `error` are final
+(`TaskStatus.IsTerminal()`).
+
+Status calls return the response as is, even when `Status` is
+`TaskStatusError`: check `Status` and read `Message` for the reason. They return
+an error only when the request itself fails (see [Errors](#errors)).
 
 ```go
-task, _ := cli.GetPushToken(ctx, reghelp.PushTokenRequest{
-    AppName:    "tgiOS",                  // tgiOS / tg / tg_beta / tg_x …
-    AppDevice:  reghelp.AppDeviceIOS,     // or AppDeviceAndroid
-    AppVersion: "12.7",                   // optional
-    AppBuild:   "32933",                  // optional
-    Ref:        "promo",                  // optional referral tag
+res, err := cli.WaitForResult(ctx, task.ID, reghelp.ServicePush, 180*time.Second, 2*time.Second)
+```
+
+`Service` values: `ServicePush`, `ServiceVoIP`, `ServiceEmail`,
+`ServiceIntegrity`, `ServiceAttestation`, `ServiceRecaptcha`. A zero timeout
+means 180 s, a zero poll interval 2 s. `WaitForResult` returns an `AnyStatus`;
+type-assert it to the concrete type:
+
+| Service | Type |
+|---------|------|
+| `ServicePush` | `*PushStatusResponse` |
+| `ServiceVoIP` | `*VoipStatusResponse` |
+| `ServiceEmail` | `*EmailStatusResponse` |
+| `ServiceIntegrity` | `*IntegrityStatusResponse` |
+| `ServiceAttestation` | `*AttestationStatusResponse` |
+| `ServiceRecaptcha` | `*RecaptchaMobileStatusResponse` |
+
+When the timeout runs out first, the error matches `ErrTimeout`
+(`errors.Is`). The task keeps running and can be read later with its status
+call.
+
+## Balance
+
+```go
+bal, err := cli.GetBalance(ctx) // Balance, Currency
+```
+
+## Push tokens
+
+```go
+task, err := cli.GetPushToken(ctx, reghelp.PushTokenRequest{
+	AppName:    "tgiOS",
+	AppDevice:  reghelp.AppDeviceIOS,
+	AppVersion: "10.9.2",                               // optional
+	AppBuild:   "25345",                                // optional
+	Ref:        "my_ref_tag",                           // optional
+	Webhook:    "https://example.com/reghelp-webhook",  // optional
 })
 
-st, _ := cli.GetPushStatus(ctx, task.ID)
-// st.Status == reghelp.TaskStatusDone → st.Token is the push token (hex APNS / FCM string)
+st, err := cli.GetPushStatus(ctx, task.ID)
+if err == nil && st.Status == reghelp.TaskStatusDone {
+	fmt.Println(st.Token)
+}
 ```
 
-##### Supported `AppName` values
+| Platform | `AppName` | Application |
+|----------|-----------|-------------|
+| Android | `tg` | `org.telegram.messenger` |
+| Android | `tg_beta` | `org.telegram.messenger.beta` |
+| Android | `tg_web` | `org.telegram.messenger.web` |
+| Android | `tg_x` | `org.thunderdog.challegram` |
+| iOS | `tgiOS` | `ph.telegra.Telegraph` |
 
-| App | `AppName` | `AppDevice` |
-|---|---|---|
-| Telegram iOS Official | `tgiOS` | `AppDeviceIOS` |
-| Telegram Android Official (Google Play) | `tg` | `AppDeviceAndroid` |
-| Telegram Android Official (Beta) | `tg_beta` | `AppDeviceAndroid` |
-| Telegram X (Challegram) | `tg_x` | `AppDeviceAndroid` |
-
-##### Notifications received on the token
-
-After a token is issued the worker keeps its APNs or FCM session open for a
-while and stores whatever arrives on it -- a Telegram verification code, for
-instance. Free: the token is the paid result, and reading the bodies never
-changes the task, charges or refunds.
+### Reporting a token that did not work
 
 ```go
-received, err := cli.WaitForPush(ctx, task.ID, 90*time.Second, 2*time.Second)
+res, err := cli.SetPushStatus(ctx, task.ID, "+15551234567", reghelp.PushStatusTypeNoSMS)
+// res.Success, res.Balance (*float64, when the API returned one), res.Raw
+```
+
+Reasons: `PushStatusTypeNoSMS`, `PushStatusTypeFlood`, `PushStatusTypeBanned`,
+`PushStatusType2FA`. The phone number is in E.164. The report goes to
+`/push/setStatus` and is used for refunds under the service rules.
+
+## Notifications received on a token
+
+After a push token is issued, notifications sent to it are collected for a
+limited time and can be read back, for example a Telegram verification code.
+Reading them is free: the token is the paid result, and these calls never
+change the task, charge or refund. They work with tasks from both
+`GetPushToken` and `GetVoIPToken`.
+
+```go
+got, err := cli.WaitForPush(ctx, task.ID, 90*time.Second, 2*time.Second)
 switch {
 case err != nil:
-    log.Printf("no notification: %v", err)
-case !received.Listened():
-    log.Print("nothing listened on this task: no window")
-case len(received.Pushes) > 0:
-    body := received.Pushes[0]
-    log.Printf("%s type=%d: %v", body.ReceivedAt, body.PushType, body.Payload)
+	log.Println(err) // errors.Is(err, reghelp.ErrTimeout): reception open, nothing yet
+case !got.Listened():
+	log.Println("no reception for this task")
+case len(got.Pushes) > 0:
+	p := got.Pushes[0]
+	log.Println(p.ReceivedAt, p.PushType, p.Payload)
 default:
-    log.Printf("reception ended: %s", received.PushesClosed)
+	log.Println("reception ended:", got.PushesClosed)
 }
 
-// Or one snapshot, without waiting:
-snapshot, _ := cli.GetPushes(ctx, task.ID)
+snapshot, err := cli.GetPushes(ctx, task.ID) // one read, no waiting
 ```
 
-`WaitForPush` returns as soon as there is something to read, or as soon as
-nothing more can arrive: reception closed (`PushesClosed`), or there was no
-window at all (`PushesUntil` nil, `Listened()` false). Reception works on iOS
-(APNs) and on Android (FCM); a window does not open for
-every task even within one platform, so check `Listened()` before waiting on a code. `PushesCount` is everything that arrived, while `Pushes` holds the last
-few bodies -- `Dropped()` says how many were pushed out.
+`GetPushes` calls `GET /push/getPushes` and returns `*PushListResponse`:
 
-Plain or encrypted is decided by your device registration.
-`account.registerDevice` takes a `secret`: without one, which plain APNs
-(`token_type=1`) allows, Telegram sends the alert in the clear and the code is
-in `aps.alert`; with a 256-byte key -- mandatory for FCM (`token_type=2`) and
-VoIP (`token_type=9`) -- Telegram encrypts the body: the ciphertext arrives in
-a `p` field, and only the holder of that key can read it. The transport may add
-keys of its own next to it: on FCM Google adds `google.c.sender.id`, so an
-encrypted FCM body has two keys, not one. We never see your key and cannot
-decrypt for you. On Android the key is mandatory, so an encrypted body is the
-normal case there, `PushType` is empty -- FCM carries no such field -- and
-`MessageID` is hex only on APNs.
+| Field | Meaning |
+|-------|---------|
+| `ID`, `Status` | Task id and task status. |
+| `Pushes` | Up to 8 most recent notifications, in arrival order (`ReceivedPush`). |
+| `PushesCount` | How many arrived in total, including bodies no longer stored. |
+| `PushesUntil` | End of reception, UTC. `nil` when this task has no reception. |
+| `PushesClosed` | Set once reception has ended. `window` means its time ran out; any other code means it stopped earlier. |
 
-Full endpoint reference, response fields and stop codes:
-<https://reghelp.net/api-docs#push-getpushes>.
+Helpers: `Listened()` is `PushesUntil != nil`, `Finished()` is
+`PushesClosed != ""`, `Dropped()` is `PushesCount - len(Pushes)`.
 
-##### Marking a failed push for refund
+`ReceivedPush` fields: `ReceivedAt` (UTC), `PushType` (APNs notification type,
+0 on Android), `MessageID` (hex on APNs), `Payload` (the body as delivered;
+`{"raw": "<base64>"}` when the body is not a JSON object).
+
+Reception is not opened for every task. When `PushesUntil` is `nil`, nothing
+will arrive for this task: that is a normal answer, not an error, so check
+`Listened()` before waiting for a code.
+
+`WaitForPush` (zero values mean 90 s and 2 s) returns as soon as a notification
+is stored, reception has ended, or the task has no reception. If reception is
+still open and empty when the timeout runs out, the error matches
+`ErrTimeout`.
+
+Whether the body is readable depends on how the token was registered with
+Telegram. `account.registerDevice` takes a `secret`. Without it, which plain
+APNs (`token_type=1`) allows, Telegram sends the alert in the clear and the code
+is in `Payload["aps"]["alert"]`. With a 256-byte key, which FCM (`token_type=2`)
+and VoIP (`token_type=9`) require and official clients always set, Telegram
+encrypts the body: the ciphertext is in `Payload["p"]`, next to fields the
+transport adds itself (`google.c.sender.id` on FCM). REGHelp does not have your
+key and cannot decrypt it. On Android an encrypted body is therefore the normal
+case.
+
+## VoIP push tokens
 
 ```go
-_, err := cli.SetPushStatus(ctx, task.ID, "+15551234567", reghelp.PushStatusTypeNoSMS)
-// PushStatusTypeNoSMS / PushStatusTypeFlood / PushStatusTypeBanned / PushStatusType2FA
+task, err := cli.GetVoIPToken(ctx, reghelp.VoIPTokenRequest{AppName: "tgiOS"})
+st, err := cli.GetVoIPStatus(ctx, task.ID) // st.Token when done
 ```
 
-#### 📞 VoIP push token (iOS — required alongside APNS)
+`VoIPTokenRequest` also takes `Ref` and `Webhook`.
 
-```go
-voip, _ := cli.GetVoIPToken(ctx, reghelp.VoIPTokenRequest{AppName: "tgiOS"})
-st, _ := cli.GetVoIPStatus(ctx, voip.ID)
-```
-
-#### 📧 Email (iCloud HME, Gmail OAuth)
-
-Read inventory before allocating an address:
+## Email
 
 ```go
 stock, err := cli.GetEmailStock(ctx, "tg", reghelp.EmailTypeICloud)
-if err != nil {
-    return err
-}
-fmt.Println(stock.AppName, stock.Count, stock.UpdatedAt)
-```
+// stock.AppName, stock.Count, stock.UpdatedAt
 
-Application codes: Telegram `tg`, Instagram `ig`, WhatsApp `wa`, or another
-configured application. Supported aliases are resolved by the API; `AppName`
-is the canonical code. `EmailStockResponse` includes `Service`, `AppName`,
-`Count` (`int64`), `UpdatedAt` (`time.Time`, UTC) and `Status`.
-This authenticated `GET /email/getStock` call is free and does not create a
-task or reserve an address. Stock refreshes about every 30 seconds, with a
-10-second API cache; the snapshot does not guarantee subsequent allocation.
-Zero is a valid count. Disabled services (currently Gmail) return
-`ErrServiceDisabled`; unavailable or stale inventory returns
-`ErrExternalService` (`UPSTREAM_ERROR`). Use `errors.Is` to check these errors.
-
-```go
-em, _ := cli.GetEmail(ctx, reghelp.EmailRequest{
-    AppName:   "tg",
-    AppDevice: reghelp.AppDeviceAndroid,
-    Phone:     "+15551234567",            // E.164
-    Type:      reghelp.EmailTypeICloud,   // or EmailTypeGmail
+mail, err := cli.GetEmail(ctx, reghelp.EmailRequest{
+	AppName:   "tg",
+	AppDevice: reghelp.AppDeviceIOS,
+	Phone:     "+15551234567",         // E.164
+	Type:      reghelp.EmailTypeICloud, // or EmailTypeGmail
 })
+fmt.Println(mail.Email)
 
-// em.Email is allocated immediately; the verification code arrives later.
-res, _ := cli.WaitForResult(ctx, em.ID, reghelp.ServiceEmail, 3*time.Minute, 2*time.Second)
+res, err := cli.WaitForResult(ctx, mail.ID, reghelp.ServiceEmail, 0, 0)
 code := res.(*reghelp.EmailStatusResponse).Code
 ```
 
-#### 🔒 Play Integrity (Classic / Standard)
+`GetEmailStock` (`GET /email/getStock`) is free: it creates no task, reserves
+no address and does not touch the balance. `Count` is the number of addresses
+available at `UpdatedAt` (UTC); `Count == 0` is a valid answer. Stock is not a
+reservation, so the address may be gone by the time you call `GetEmail`.
+Application codes: `tg` (Telegram), `ig` (Instagram), `wa` (WhatsApp);
+`AppName` in the answer is the canonical code. A disabled email type returns an
+error matching `ErrServiceDisabled`; when the stock cannot be read the error
+matches `ErrExternalService`.
+
+`EmailGetResponse` carries `ID`, `Email`, `Service`, `Product`, `Price`,
+`Balance`. `EmailStatusResponse` adds `Email` and `Code` to the task status.
+`EmailRequest` also takes `Ref` and `Webhook`.
+
+## Play Integrity
 
 ```go
-task, _ := cli.GetIntegrityToken(ctx, reghelp.IntegrityTokenRequest{
-    AppName:        "tg",
-    AppDevice:      reghelp.AppDeviceAndroid,
-    Nonce:          nonceFromTGServer,    // 16..500 URL-safe base64 chars
-    AppVersionCode: 31948,                // mandatory since Key API v2026-05
-    TokenType:      reghelp.IntegrityTokenTypeClassic, // or IntegrityTokenTypeStd
+nonce := base64.RawURLEncoding.EncodeToString([]byte("your-nonce-bytes")) // 16-500 chars
+
+task, err := cli.GetIntegrityToken(ctx, reghelp.IntegrityTokenRequest{
+	AppName:        "tg",
+	AppDevice:      reghelp.AppDeviceAndroid,
+	Nonce:          nonce,
+	AppVersionCode: 12345,                      // required: versionCode of the target APK
+	TokenType:      reghelp.IntegrityTokenTypeStd, // optional, see below
 })
-res, _ := cli.WaitForResult(ctx, task.ID, reghelp.ServiceIntegrity, 30*time.Second, 1*time.Second)
-token := res.(*reghelp.IntegrityStatusResponse).Token
+st, err := cli.GetIntegrityStatus(ctx, task.ID) // st.Token when done
 ```
 
-| Flow | Latency | TG flag | Result |
-|---|---|---|---|
-| Classic (`IntegrityTokenTypeClassic`, default) | ~1-3 s | `MEETS_STRONG_INTEGRITY` | long-lived |
-| Standard/Express (`IntegrityTokenTypeStd`) | ~200-600 ms | `MEETS_DEVICE_INTEGRITY` | shorter-lived |
+* `AppVersionCode` is required, 1..2147483647. Read it with
+  `aapt dump badging <apk> | grep versionCode` or in Play Console.
+* `TokenType`: leave it empty or set `IntegrityTokenTypeClassic` for a classic
+  Play Integrity request; `IntegrityTokenTypeStd` (or `"standard"`,
+  `"express"`) for a standard request.
+* `Nonce` length and `AppVersionCode` range are checked before sending; a bad
+  value returns an error matching `ErrInvalidParameter`.
 
-#### 🤖 reCAPTCHA Mobile
+Supported applications and their `cloudProjectNumber` are listed at
+<https://reghelp.net/api-docs>.
+
+## Android Key Attestation
 
 ```go
-task, _ := cli.GetRecaptchaMobileToken(ctx, reghelp.RecaptchaMobileRequest{
-    AppName:   "org.telegram.messenger",
-    AppDevice: reghelp.AppDeviceAndroid,
-    AppKey:    "6Lc-recaptcha-site-key",
-    AppAction: "login",
-    Proxy: &reghelp.ProxyConfig{
-        Type:    reghelp.ProxyTypeHTTP,
-        Address: "p.example.com", Port: 8080,
-        Login: "user", Password: "pass",
-    },
+task, err := cli.GetAttestationToken(ctx, reghelp.AttestationTokenRequest{
+	AuthKey: "<challenge from Google>", // required, hex or base64, 4-512 chars
+	// Optional: PackageName, APKVersionCode (1..2147483647),
+	// APKSignatureSha256, VerifiedBootKey, VerifiedBootHash (32-byte hex),
+	// Enc (base64 payload to sign), Ref, Webhook.
 })
-res, _ := cli.WaitForResult(ctx, task.ID, reghelp.ServiceRecaptcha, 2*time.Minute, 2*time.Second)
-token := res.(*reghelp.RecaptchaMobileStatusResponse).Token
+res, err := cli.WaitForResult(ctx, task.ID, reghelp.ServiceAttestation, 0, 0)
+att := res.(*reghelp.AttestationStatusResponse)
 ```
 
-#### 🔄 Polling
+Only `AuthKey` is required; empty fields are filled in by the API. When the
+task is `done`, `AttestationStatusResponse` carries:
+
+* `Authorization` — the X.509 certificate chain, base64 of the concatenated DER;
+* `LeafPrivateKeyB64` — the leaf private key, base64 PKCS#8;
+* `Sign` — a base64 ECDSA signature of `Enc` with the leaf key, when `Enc` was sent.
+
+`KeyboxDeviceID` is always empty here and is kept for compatibility.
+
+## reCAPTCHA Mobile
 
 ```go
-status, err := cli.WaitForResult(ctx, task.ID,
-    reghelp.ServicePush,                  // push / email / integrity / recaptcha / voip
-    180*time.Second,                      // total timeout
-    2*time.Second,                        // poll interval
-)
+task, err := cli.GetRecaptchaMobileToken(ctx, reghelp.RecaptchaMobileRequest{
+	AppName:   "org.telegram.messenger",
+	AppDevice: reghelp.AppDeviceAndroid,
+	AppKey:    "6Lc-your-site-key",
+	AppAction: "login",
+	Proxy: &reghelp.ProxyConfig{ // optional
+		Type:     reghelp.ProxyTypeHTTP, // HTTP, HTTPS, SOCKS4, SOCKS5
+		Address:  "proxy.example.com",
+		Port:     8080,
+		Login:    "user",   // optional
+		Password: "secret", // optional, up to 128 characters
+	},
+})
+st, err := cli.GetRecaptchaMobileStatus(ctx, task.ID) // st.Token when done
 ```
 
-Returns when the task reaches a terminal state (`done` / `error`), the deadline elapses (`reghelp.ErrTimeout`) or `ctx` is cancelled.
+`ProxyConfig.Validate()` checks the proxy before sending.
+`RecaptchaMobileRequest` also takes `Ref` and `Webhook`.
 
-Since **v1.4.0** a temporary HTTP 503 from the status endpoint does not end the
-wait. The API answers 503 with `Retry-After` when it cannot read the task store
-for a few seconds; the task itself keeps running, so `WaitForResult` keeps
-polling until its deadline. A single poll, including its retries, never
-outlives that deadline. If the wait times out during a 503 window, the returned
-error wraps `ErrTimeout` together with the last status-read error — match it
-with `errors.Is(err, reghelp.ErrTimeout)`, not with `==`.
+## Provider registrar API
 
-#### 🪝 Webhooks
-
-Pass a `Webhook` URL on any `Get…Token` / `GetEmail` call to receive a POST when the task completes, instead of polling.
-
-### 🚨 Error handling
-
-All errors are wrapped in `*reghelp.Error`. Compare with sentinel errors via `errors.Is`:
+The registrar API ties several artifacts to one session that you own: a device
+profile, Play Integrity tokens and Key Attestation chains. You choose the
+registrar session id (6–160 characters); every call with that id works on the
+same binding. `Provider` names the provider namespace, for example `whatsapp`.
 
 ```go
-_, err := cli.GetPushToken(ctx, req)
-switch {
-case errors.Is(err, reghelp.ErrUnauthorized):
-    // invalid API key
-case errors.Is(err, reghelp.ErrRateLimit):
-    // back off
-case errors.Is(err, reghelp.ErrTaskNotFound):
-    // task ID mismatch
-case errors.Is(err, reghelp.ErrTimeout):
-    // WaitForResult deadline
-case errors.Is(err, reghelp.ErrUnavailable):
-    // Get*Status only: the status could not be read, the task is not lost.
-    // Ask again later; apiErr.RetryAfter holds the server's hint.
-case err != nil:
-    var apiErr *reghelp.Error
-    if errors.As(err, &apiErr) {
-        log.Printf("[%d %s] %s", apiErr.Status, apiErr.Code, apiErr.Message)
-    }
+params, err := cli.GetProviderAppParams(ctx, "whatsapp", "wa")
+vc := *params.VersionCode
+
+binding, err := cli.StartRegistrar(ctx, reghelp.StartRegistrarRequest{
+	Provider:           "whatsapp",
+	RegistrarSessionID: "my-session-0001",
+	AppName:            "wa",
+	AppVersionCode:     vc,
+	RequestID:          "stable-operation-id", // optional, see below
+})
+
+task, err := cli.GetBoundIntegrityToken(ctx, reghelp.BoundIntegrityTokenRequest{
+	Provider: "whatsapp", RegistrarSessionID: "my-session-0001",
+	AppName: "wa", Nonce: nonce, AppVersionCode: vc,
+	TokenType: reghelp.IntegrityTokenTypeStd,
+})
+integrity, err := cli.GetBoundIntegrityStatus(ctx, "whatsapp", task.ID, "my-session-0001")
+
+att, err := cli.GetBoundAttestationToken(ctx, reghelp.BoundAttestationTokenRequest{
+	Provider: "whatsapp", RegistrarSessionID: "my-session-0001",
+	AuthKey: authKey, AppName: "wa", AppVersionCode: vc,
+	APKSignatureSha256: "<32-byte hex>", // required
+	Enc:                "",              // optional base64 payload to sign with the leaf key
+})
+attestation, err := cli.GetBoundAttestationStatus(ctx, "whatsapp", att.ID, "my-session-0001")
+```
+
+| Method | Endpoint | Returns |
+|--------|----------|---------|
+| `GetProviderAppParams(ctx, provider, appName)` | `/{provider}/appParams` | `*AppParamsResponse` |
+| `StartRegistrar(ctx, StartRegistrarRequest)` | `/{provider}/registrar/start` | `*RegistrarBindingResponse` |
+| `GetRegistrarBinding(ctx, provider, sessionID)` | `/{provider}/registrar/getBinding` | `*RegistrarBindingResponse` |
+| `GetBoundIntegrityToken(ctx, BoundIntegrityTokenRequest)` | `/{provider}/integrity/getToken` | `*BoundArtifactTaskResponse` |
+| `GetBoundIntegrityStatus(ctx, provider, taskID, sessionID)` | `/{provider}/integrity/getStatus` | `*BoundIntegrityStatusResponse` |
+| `GetBoundAttestationToken(ctx, BoundAttestationTokenRequest)` | `/{provider}/attestation/getToken` | `*BoundArtifactTaskResponse` |
+| `GetBoundAttestationStatus(ctx, provider, taskID, sessionID)` | `/{provider}/attestation/getStatus` | `*BoundAttestationStatusResponse` |
+
+* `AppParamsResponse`: `App`, `VersionCode` and `VersionName` of the current
+  application build, `Params` (application parameters, pass them on as they
+  are), `NativeFieldsStale` (true when part of `Params` still matches an older
+  build, `NativeFieldsVersionCode`).
+* `StartRegistrar` returns the same binding when repeated for the same session.
+  `RegistrarBindingResponse` carries `Status`, `Provider`, `AppName`,
+  `RegistrarSessionID`, `ProfileID`, `DeviceProfile` (device and build
+  properties), `Message`, `Detail`.
+* `GetRegistrarBinding` for an unknown session returns `Status == "not_found"`
+  instead of an error.
+* Bound status calls return the response as is, including `Error`, `Reason`,
+  `Message` and `Detail` when the task failed.
+* `BoundAttestationStatusResponse.KeyboxDeviceID` is an opaque `kb_<hex>` id of
+  the attestation key bound to the session: stable while the binding keeps that
+  key, different after a rebind, empty when none is bound.
+* `RequestID` on the three registrar create requests is sent as the
+  `Idempotency-Key` header: a repeat with the same key and the same parameters
+  returns the original result instead of a second task. Without `RequestID` no
+  key is sent.
+* `Provider` must match `^[a-z][a-z0-9_-]{0,63}$`; session ids, app names,
+  `AuthKey` and `APKSignatureSha256` must not be empty; nonces are 16–500
+  characters; `AppVersionCode` must be 1..2147483647. Invalid values return an error
+  matching `ErrInvalidParameter` before anything is sent.
+* Registrar requests have no `Ref` or `Webhook` field.
+
+## Webhooks
+
+Set `Webhook: "https://..."` on `PushTokenRequest`, `VoIPTokenRequest`,
+`EmailRequest`, `IntegrityTokenRequest`, `AttestationTokenRequest` or
+`RecaptchaMobileRequest`. When the task finishes, the API sends a `POST` with a
+JSON body carrying the task `id` and `status` to that URL. Treat it as a signal
+and read the full result with the matching status call. The URL must be
+reachable from the internet: `localhost` and private addresses are not called.
+
+## Automatic retries
+
+The client repeats a request up to `WithMaxRetries` times (default 3), waiting
+`retryDelay * 2^attempt` plus a random jitter below `retryDelay`, when:
+
+* the connection fails or the HTTP client times out;
+* the API answers HTTP 429.
+
+This applies to every call, task-creating ones included. Only the registrar
+create requests carry an idempotency key (`RequestID`); the other `Get…Token`
+and `GetEmail` calls do not. A retry after a timeout on those calls can create
+and charge a second task if the first request had already been accepted. Use
+`WithMaxRetries(0)` and handle retries yourself if you need at most one task
+per call.
+
+HTTP 503 is repeated only on reads that change nothing: `Get…Status`,
+`GetPushes`. The client waits for the `Retry-After` value when the API sends
+one (at most 30 s). A disabled service (`SERVICE_DISABLED`) and maintenance mode
+(`MAINTENANCE_MODE`) are not repeated. `WaitForResult` and `WaitForPush` keep
+polling through a temporary 503 until their own timeout. A 503 on a
+task-creating call is returned at once.
+
+## Errors
+
+API errors are returned as `*reghelp.Error`:
+
+```go
+type Error struct {
+	Status     int            // HTTP status, 0 for errors raised before sending
+	Code       string         // API error id, e.g. "TASK_NOT_FOUND", or "NETWORK"
+	Message    string
+	Raw        map[string]any // decoded error body
+	Cause      error          // underlying error, e.g. the transport error
+	RetryAfter time.Duration  // Retry-After of a 503, when sent
 }
 ```
 
-Sentinel errors:
+Match them with `errors.Is`:
 
-| Sentinel | Trigger |
-|---|---|
-| `ErrUnauthorized` | HTTP 401 / `id=UNAUTHORIZED` |
-| `ErrRateLimit` | HTTP 429 / `id=RATE_LIMIT` |
-| `ErrServiceDisabled` | `id=SERVICE_DISABLED` |
-| `ErrMaintenance` | `id=MAINTENANCE_MODE` |
-| `ErrTaskNotFound` | HTTP 404 / `id=TASK_NOT_FOUND` |
-| `ErrInvalidParameter` | HTTP 400 / `id=INVALID_PARAM` |
-| `ErrExternalService` | HTTP 502 / `id=EXTERNAL_ERROR` |
-| `ErrUnavailable` | temporary HTTP 503 on a `Get*Status` call, after all retries |
-| `ErrTimeout` | `WaitForResult` deadline reached |
-| `ErrNetwork` | transport-level failure |
-| `ErrInvalidJSONResult` | non-JSON response body |
+| Sentinel | Matches |
+|----------|---------|
+| `ErrUnauthorized` | HTTP 401 or `UNAUTHORIZED`, invalid API key. |
+| `ErrRateLimit` | HTTP 429 or `RATE_LIMIT`, after all retries. |
+| `ErrInvalidParameter` | HTTP 400 or `INVALID_PARAM`, including values rejected before sending. |
+| `ErrTaskNotFound` | HTTP 404 or `TASK_NOT_FOUND`. |
+| `ErrServiceDisabled` | `SERVICE_DISABLED`, the service is turned off for now. |
+| `ErrMaintenance` | `MAINTENANCE_MODE`. |
+| `ErrExternalService` | HTTP 502, `EXTERNAL_ERROR` or `UPSTREAM_ERROR`. |
+| `ErrUnavailable` | Temporary HTTP 503 on a status read or `GetPushes` after all retries; see `RetryAfter`. |
 
-#### Temporary HTTP 503 on status polls
+Other errors are not `*reghelp.Error`:
 
-`Get*Status` calls repeat the request on a temporary HTTP 503 up to
-`WithMaxRetries` times. The pause is the server's `Retry-After` (capped at
-30 s); without the header the usual exponential back-off applies, and the pause
-stops as soon as `ctx` is done. When the status is still unavailable, the call
-returns an `*Error` that matches `ErrUnavailable` and carries `RetryAfter`. It
-also matches `ErrExternalService` when the server sends `EXTERNAL_ERROR`, so
-check `ErrUnavailable` first if you tell the two apart.
+* `ErrTimeout` — `WaitForResult` / `WaitForPush` ran out of time (match with
+  `errors.Is`);
+* `ErrInvalidJSONResult` — the response body is not valid JSON, for example an
+  HTML error page in front of the API;
+* errors matching `ctx.Err()` when the context is canceled;
+* a validation error from `ProxyConfig.Validate()`.
 
-Not repeated on 503: `ErrServiceDisabled`, `ErrMaintenance` and every
-task-creating call (`Get…Token`, `GetEmail`). For those a 503 does not prove
-the task was not created, and the error is not `ErrUnavailable`.
+A failed connection after all retries is an `*Error` with `Code == "NETWORK"`
+and the transport error in `Cause`.
 
-### ⚙️ Configuration
+An HTTP 402 (insufficient balance) has no sentinel: check `apiErr.Status == 402`.
 
-| Option | Default |
-|---|---|
-| `WithBaseURL(string)` | `https://api.reghelp.net` |
-| `WithHTTPClient(*http.Client)` | `&http.Client{Timeout: 30s}` |
-| `WithTimeout(time.Duration)` | `30s` |
-| `WithMaxRetries(int)` | `3` |
-| `WithRetryDelay(time.Duration)` | `1s` (base for exponential back-off) |
-| `WithUserAgent(string)` | `reghelp-client-go/<version>` |
-
-### 🧪 Examples
-
-End-to-end demo: [`examples/basic`](examples/basic/main.go).
-
-```bash
-REGHELP_API_KEY=your_key go run ./examples/basic
+```go
+var apiErr *reghelp.Error
+switch {
+case errors.Is(err, reghelp.ErrUnauthorized):
+	// invalid API key
+case errors.Is(err, reghelp.ErrRateLimit):
+	// slow down
+case errors.Is(err, reghelp.ErrUnavailable):
+	// status read failed, the task is not lost: ask again later
+case errors.As(err, &apiErr) && apiErr.Status == 402:
+	// top up the balance
+case errors.As(err, &apiErr) && apiErr.Code == "NETWORK":
+	// connection failed
+case err != nil:
+	// anything else
+}
 ```
+
+Transport errors from `net/http` include the request URL, and the URL carries
+the `apiKey` parameter. Do not log `Cause` or `err.Error()` of a network error
+where others can read it.
+
+## Support
+
+* API reference: <https://reghelp.net/api-docs>
+* Support: support@reghelp.net, Telegram [@reghelp](https://t.me/reghelp)
+* Issues: <https://github.com/REGHELPNET/reghelp-client-go/issues>
+* Release history: [CHANGELOG.md](CHANGELOG.md)
+* Python client: [reghelp_client](https://github.com/REGHELPNET/reghelp_client)
+
+MIT License, see [LICENSE](LICENSE).
 
 ---
 
-## 🇷🇺 Русская версия
+# Русская версия
 
-Официальный Go SDK для **REGHelp Key API** — push-токены (APNS / FCM), reCAPTCHA Mobile, Google Play Integrity, iCloud Hide My Email и Gmail OAuth. Типизированные ошибки, контекст-первый API, нулевые внешние зависимости (только стандартная библиотека). Подходит для автоматизации регистраций Telegram-аккаунтов на iOS / Android / TG-X / TG-Beta, мобильной аттестации устройств и backend-интеграционных тестов. Пара к Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client).
-
-### 🚀 Возможности
-
-- Push-токены: APNS, FCM, Telegram iOS / Android Official / TG-X / TG-Beta, VoIP push (iOS).
-- CAPTCHA: reCAPTCHA Mobile с опциональным прокси на каждую задачу.
-- Play Integrity: Classic (MEETS_STRONG_INTEGRITY) и Standard / Express (MEETS_DEVICE_INTEGRITY).
-- Email: iCloud Hide My Email и Gmail OAuth с автоматическим ожиданием кода.
-- Идиоматический Go: `context.Context`-first, типизированные ошибки через `errors.Is` / `errors.As`, безопасность для конкурентного использования.
-- Нулевые зависимости: только стандартная библиотека Go (`net/http`, `encoding/json` …).
-- Автоматический ретрай на HTTP 429 и сетевых ошибках с экспоненциальной задержкой и джиттером; опрос статуса переживает временный HTTP 503 и учитывает `Retry-After`.
-- Поддержка webhook вместо polling — указать `Webhook: "https://…"` в любом `Get…Token` запросе.
-
-### 📦 Установка
+Go-клиент для REGHelp Key API (`https://api.reghelp.net`): push- и
+VoIP-токены, уведомления, пришедшие на выданный токен, адреса iCloud и Gmail с
+кодами подтверждения, токены Google Play Integrity, Android Key Attestation,
+reCAPTCHA Mobile и API регистратора. Только стандартная библиотека.
 
 ```bash
 go get github.com/REGHELPNET/reghelp-client-go@latest
 ```
 
-Требуется Go **1.22+**.
+Пример целиком — в [Quick start](#quick-start) и в
+[`examples/basic`](examples/basic): `REGHELP_API_KEY=your_key go run ./examples/basic`.
+Сигнатуры, поля и таблицы — в английской части; ниже то же самое коротко.
 
-### 🔧 Быстрый старт
+## API-ключ
 
-```go
-package main
+Зарегистрируйтесь на [reghelp.net](https://reghelp.net), пополните баланс и
+скопируйте ключ в личном кабинете. Ключ уходит в каждом запросе параметром
+`apiKey`, клиент подставляет его сам. Переменные окружения клиент не читает:
+передайте ключ в `reghelp.New` сами.
 
-import (
-    "context"
-    "log"
-    "time"
+## Настройка клиента
 
-    "github.com/REGHELPNET/reghelp-client-go"
-)
+`reghelp.New(apiKey, opts...)`. Опции: `WithBaseURL` (по умолчанию
+`https://api.reghelp.net`), `WithTimeout` (таймаут HTTP-запроса, по умолчанию
+30 с), `WithMaxRetries` (по умолчанию 3, 0 — без повторов), `WithRetryDelay`
+(базовая пауза, по умолчанию 1 с), `WithUserAgent`, `WithHTTPClient`. Опции
+применяются по порядку: `WithTimeout` после `WithHTTPClient` меняет `Timeout`
+переданного клиента, до него — ни на что не влияет.
 
-func main() {
-    cli := reghelp.New("your_api_key")
-    ctx := context.Background()
+`HealthCheck(ctx)` шлёт `GET /health` без ключа и возвращает `true` на
+HTTP 200. Все методы принимают `context.Context`, отмена контекста
+останавливает вызов или ожидание.
 
-    bal, _ := cli.GetBalance(ctx)
-    log.Printf("Баланс: %.4f %s", bal.Balance, bal.Currency)
+## Как устроены задачи
 
-    task, _ := cli.GetPushToken(ctx, reghelp.PushTokenRequest{
-        AppName:   "tgiOS",
-        AppDevice: reghelp.AppDeviceIOS,
-    })
-    status, _ := cli.WaitForResult(ctx, task.ID, reghelp.ServicePush,
-        180*time.Second, 2*time.Second)
-    log.Printf("Push токен: %s", status.(*reghelp.PushStatusResponse).Token)
-}
-```
+Вызов `Get…Token` / `GetEmail` создаёт задачу и возвращает `ID`, цену `Price`
+и остаток `Balance`. Результат читается методом `Get…Status(ctx, taskID)`,
+ожидается через `WaitForResult` или приходит [вебхуком](#вебхуки).
 
-### 📚 Документация
+Статусы (`TaskStatus`): `wait`, `pending`, `submitted`, `running`,
+`processing`, `done`, `error`; конечные — `done` и `error`
+(`TaskStatus.IsTerminal()`). Метод статуса возвращает ответ как есть, даже при
+`TaskStatusError`: проверяйте `Status`, причина — в `Message`.
 
-Полная справка по API — раздел [API reference](#-api-reference) выше (примеры и сигнатуры совпадают с Go-версией). Соответствие методов Python SDK один-в-один:
+`WaitForResult(ctx, taskID, service, timeout, pollInterval)` возвращает
+`AnyStatus`, который приводится к конкретному типу (таблица в английской
+части). Нулевой таймаут — 180 с, нулевой интервал — 2 с. По таймауту ошибка
+совпадает с `ErrTimeout`; задача при этом продолжает выполняться.
 
-| Python | Go |
-|---|---|
-| `RegHelpClient(api_key, ...)` | `reghelp.New(apiKey, opts...)` |
-| `await client.get_balance()` | `cli.GetBalance(ctx)` |
-| `await client.get_push_token(...)` | `cli.GetPushToken(ctx, req)` |
-| `await client.get_voip_token(...)` | `cli.GetVoIPToken(ctx, req)` |
-| `await client.get_email(...)` | `cli.GetEmail(ctx, req)` |
-| `await client.get_email_stock("tg", EmailType.ICLOUD)` | `cli.GetEmailStock(ctx, "tg", reghelp.EmailTypeICloud)` |
-| `await client.get_integrity_token(...)` | `cli.GetIntegrityToken(ctx, req)` |
-| `await client.get_recaptcha_mobile_token(...)` | `cli.GetRecaptchaMobileToken(ctx, req)` |
-| `await client.wait_for_result(id, service, ...)` | `cli.WaitForResult(ctx, id, service, ...)` |
-| `await client.get_pushes(id)` | `cli.GetPushes(ctx, id)` |
-| `await client.wait_for_push(id, ...)` | `cli.WaitForPush(ctx, id, ...)` |
+## Push-токены
 
-### 🚨 Обработка ошибок
+`GetPushToken(ctx, PushTokenRequest{AppName, AppDevice, AppVersion, AppBuild,
+Ref, Webhook})`, затем `GetPushStatus` или `WaitForResult(..., ServicePush,
+...)`. `AppName`: `tg`, `tg_beta`, `tg_web`, `tg_x` (Android), `tgiOS` (iOS).
 
-С версии **v1.3.0** `GetEmailStock` возвращает количество доступных адресов
-по приложению: `tg` — Telegram, `ig` — Instagram, `wa` — WhatsApp. Поля ответа:
-`Service`, `AppName`, `Count`, `UpdatedAt`, `Status`. Запрос бесплатный, без
-создания задачи и резервирования адреса. `Count=0` — корректный остаток;
-отключённый Gmail возвращает `ErrServiceDisabled`, недоступные или устаревшие
-данные — `ErrExternalService`. `UpdatedAt` — время наблюдения в UTC;
-обновление примерно раз в 30 секунд, кеш API — 10 секунд. Остаток не гарантирует выдачу.
+`SetPushStatus(ctx, taskID, phone, reason)` сообщает, что токен не сработал;
+причины `PushStatusTypeNoSMS`, `PushStatusTypeFlood`, `PushStatusTypeBanned`,
+`PushStatusType2FA`, телефон в E.164. Отметка служит для возврата по правилам
+сервиса.
 
-```go
-_, err := cli.GetBalance(ctx)
-if errors.Is(err, reghelp.ErrUnauthorized) { /* неверный API-ключ */ }
-if errors.Is(err, reghelp.ErrRateLimit)    { /* лимит, ретрай позже */ }
-```
+## Уведомления, пришедшие на токен
 
-С версии **v1.4.0** опрос статуса переживает временный HTTP 503. API отвечает
-503 с заголовком `Retry-After`, когда несколько секунд не может прочитать
-хранилище задач; сама задача продолжает выполняться. `Get*Status` повторяет
-запрос до `WithMaxRetries` раз и ждёт столько, сколько указал сервер (не больше
-30 секунд), а `WaitForResult` продолжает опрос до своего срока. Если статус так
-и не прочитан, ошибка совпадает с `ErrUnavailable` и несёт `RetryAfter`:
+После выдачи push-токена уведомления на него какое-то время собираются, и их
+можно прочитать — например, код подтверждения Telegram. Чтение бесплатное и не
+меняет задачу, не списывает и не возвращает деньги. Работает с задачами
+`GetPushToken` и `GetVoIPToken`.
 
-```go
-st, err := cli.GetPushStatus(ctx, taskID)
-if errors.Is(err, reghelp.ErrUnavailable) {
-    // статус временно не прочитать, задача не потеряна — спросить позже
-}
-```
+`GetPushes(ctx, taskID)` — одно чтение `GET /push/getPushes`.
+`WaitForPush(ctx, taskID, timeout, pollInterval)` (нули — 90 с и 2 с) ждёт,
+пока придёт уведомление, закончится приём или выяснится, что приёма по задаче
+нет. Если к концу таймаута приём ещё открыт и пуст, ошибка совпадает с
+`ErrTimeout`.
 
-Не повторяются при 503: отключённый сервис, режим обслуживания и запросы,
-создающие задачу (`Get…Token`, `GetEmail`) — для них 503 не доказывает, что
-задача не создана. Таймаут `WaitForResult` после 503 оборачивает `ErrTimeout`:
-сравнивайте через `errors.Is`, а не `==`.
+Поля `PushListResponse`: `Pushes` — до 8 последних уведомлений;
+`PushesCount` — сколько пришло всего; `PushesUntil` — конец приёма (UTC), `nil`
+— по задаче приёма нет; `PushesClosed` — приём закончился (`window` — истекло
+время, другой код — остановился раньше). Помощники `Listened()`, `Finished()`,
+`Dropped()`.
 
-Полный список sentinel-ошибок — таблица в [English-разделе](#-error-handling).
+Приём открывается не для каждой задачи. Если `PushesUntil == nil`, по этой
+задаче ничего не придёт: это обычный ответ, не ошибка.
 
----
+Читаемо ли тело, зависит от регистрации токена в Telegram. Без `secret` в
+`account.registerDevice` (так можно для обычного APNs, `token_type=1`) код лежит
+открытым текстом в `Payload["aps"]["alert"]`. С 256-байтным ключом — он
+обязателен для FCM (`token_type=2`) и VoIP (`token_type=9`) — тело зашифровано,
+шифртекст в `Payload["p"]` (на FCM рядом `google.c.sender.id`). Вашего ключа у
+REGHelp нет, расшифровать тело мы не можем; на Android шифрованное тело —
+обычный случай.
 
-## ❓ FAQ
+## VoIP-токены
 
-**Q: Почему ноль зависимостей? Хочется красивый http-клиент.**
-A: Передайте свой `*http.Client` через `reghelp.WithHTTPClient(...)`. SDK не лезет в выбор клиента, чтобы не тащить транзитивные зависимости.
+`GetVoIPToken(ctx, VoIPTokenRequest{AppName: "tgiOS", Ref, Webhook})`, затем
+`GetVoIPStatus`.
 
-**Q: Подходит ли SDK для concurrent-использования?**
-A: Да. Один `*reghelp.Client` безопасен для конкурентных вызовов из любого числа горутин — состояние только read-after-construct.
+## Почта
 
-**Q: Где взять `api_key`?**
-A: На дашборде [reghelp.net](https://reghelp.net). Тот же ключ, что у Python SDK.
+`GetEmailStock(ctx, "tg", EmailTypeICloud)` — бесплатный остаток адресов: не
+создаёт задачу, не резервирует адрес, не трогает баланс; `Count == 0` —
+корректный ответ, остаток — не бронь. Коды приложений: `tg`, `ig`, `wa`.
 
-**Q: Чем отличается Classic Integrity от Standard?**
-A: Classic (default) делает полный запрос Play Integrity, занимает 1-3 с, токен живёт долго (`MEETS_STRONG_INTEGRITY`). Standard / Express использует кэшированный device token (`MEETS_DEVICE_INTEGRITY`), 200-600 мс, короче живёт.
+`GetEmail(ctx, EmailRequest{AppName, AppDevice, Phone, Type, Ref, Webhook})`
+сразу возвращает адрес; код подтверждения — в `EmailStatusResponse.Code`
+через `GetEmailStatus` или `WaitForResult(..., ServiceEmail, ...)`.
+Отключённый тип почты — ошибка `ErrServiceDisabled`.
 
-**Q: Нужно ли вызывать `client.Close()` или `defer`?**
-A: Нет — SDK не держит долгоживущих ресурсов сверх `http.Client.Timeout`. Если передан кастомный клиент, его lifecycle на вас.
+## Play Integrity
 
----
+`GetIntegrityToken(ctx, IntegrityTokenRequest{AppName, AppDevice, Nonce,
+AppVersionCode, TokenType, Ref, Webhook})`. `Nonce` — URL-safe Base64, 16–500
+символов. `AppVersionCode` обязателен (versionCode целевого APK,
+1..2147483647). `TokenType`: пусто или `IntegrityTokenTypeClassic` —
+классический запрос, `IntegrityTokenTypeStd` — стандартный. Приложения и их
+`cloudProjectNumber` — <https://reghelp.net/api-docs>.
 
-## 📄 License
+## Android Key Attestation
 
-MIT — see [LICENSE](LICENSE).
+`GetAttestationToken(ctx, AttestationTokenRequest{AuthKey, ...})`. Обязателен
+только `AuthKey` (hex или base64, 4–512 символов), остальное API заполнит само.
+В `AttestationStatusResponse` при `done`: `Authorization` (цепочка X.509,
+base64 склеенных DER), `LeafPrivateKeyB64` (base64 PKCS#8), `Sign` (подпись
+`Enc`, если он передан). `KeyboxDeviceID` здесь всегда пустой.
 
-Copyright (c) 2026 REGHelp Team.
+## reCAPTCHA Mobile
+
+`GetRecaptchaMobileToken(ctx, RecaptchaMobileRequest{AppName, AppDevice,
+AppKey, AppAction, Proxy, Ref, Webhook})`. `Proxy` необязателен: `Type`
+(HTTP, HTTPS, SOCKS4, SOCKS5), `Address`, `Port`, `Login`, `Password` (пароль до
+128 символов).
+
+## API регистратора
+
+API регистратора привязывает к одной вашей сессии профиль устройства, токены
+Play Integrity и цепочки Key Attestation. Идентификатор сессии (6–160
+символов) выбираете вы. Методы и адреса — в таблице английской части.
+
+* `StartRegistrar` при повторе для той же сессии возвращает ту же привязку.
+* `GetRegistrarBinding` для неизвестной сессии возвращает
+  `Status == "not_found"`, а не ошибку.
+* `KeyboxDeviceID` в `BoundAttestationStatusResponse` — непрозрачный
+  `kb_<hex>` ключа аттестации сессии: не меняется, пока привязка держит ключ,
+  меняется после перепривязки.
+* `RequestID` трёх создающих запросов уходит заголовком `Idempotency-Key`:
+  повтор с тем же ключом и параметрами возвращает исходный результат. Без
+  `RequestID` ключ не отправляется.
+
+## Вебхуки
+
+Поле `Webhook` есть у `PushTokenRequest`, `VoIPTokenRequest`, `EmailRequest`,
+`IntegrityTokenRequest`, `AttestationTokenRequest` и `RecaptchaMobileRequest`.
+Когда задача завершится, API отправит `POST` с JSON, где есть `id` и `status`
+задачи; полный результат читайте методом статуса. Адрес должен быть доступен
+из интернета.
+
+## Автоматические повторы
+
+Клиент повторяет запрос до `WithMaxRetries` раз с растущей паузой, если не
+удалось соединение, истёк таймаут HTTP-клиента или API ответил 429. Это
+касается всех вызовов, включая создание задач. Ключ идемпотентности есть только
+у запросов регистратора (`RequestID`); у остальных `Get…Token` и `GetEmail` его
+нет, поэтому повтор после таймаута может создать и оплатить вторую задачу,
+если первая уже принята. Нужна гарантия «не больше одной задачи на вызов» —
+ставьте `WithMaxRetries(0)` и повторяйте сами.
+
+503 повторяется только на чтениях статуса и `GetPushes`, с учётом
+`Retry-After` (не больше 30 с). `SERVICE_DISABLED` и `MAINTENANCE_MODE` не
+повторяются. 503 на создании задачи возвращается сразу.
+
+## Ошибки
+
+Ошибки API — `*reghelp.Error` (`Status`, `Code`, `Message`, `Raw`, `Cause`,
+`RetryAfter`), сравниваются через `errors.Is` с `ErrUnauthorized`,
+`ErrRateLimit`, `ErrInvalidParameter`, `ErrTaskNotFound`, `ErrServiceDisabled`,
+`ErrMaintenance`, `ErrExternalService`, `ErrUnavailable`. Отдельно:
+`ErrTimeout` (истекло ожидание), `ErrInvalidJSONResult` (ответ не JSON),
+ошибки контекста. Неудачное соединение — `*Error` с `Code == "NETWORK"`.
+HTTP 402 (не хватает баланса) — `apiErr.Status == 402`.
+
+Ошибки транспорта `net/http` содержат адрес запроса, а в нём — параметр
+`apiKey`. Не пишите такие ошибки в общедоступные логи.
+
+## Поддержка
+
+* Документация API: <https://reghelp.net/api-docs>
+* Поддержка: support@reghelp.net, Telegram [@reghelp](https://t.me/reghelp)
+* Issues: <https://github.com/REGHELPNET/reghelp-client-go/issues>
+* История версий: [CHANGELOG.md](CHANGELOG.md)
+
+Лицензия MIT, см. [LICENSE](LICENSE).

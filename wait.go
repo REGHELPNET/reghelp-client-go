@@ -15,7 +15,7 @@ import (
 //
 // Returns the concrete *XxxStatusResponse (use AnyStatus for the interface
 // boundary). On timeout returns an error matching ErrTimeout (use errors.Is);
-// on ctx cancel returns ctx.Err().
+// when ctx is canceled returns an error matching ctx.Err() (use errors.Is).
 //
 // A temporary HTTP 503 from the status endpoint (errors.Is(err, ErrUnavailable))
 // does not end the wait: polling continues until the deadline.
@@ -110,11 +110,11 @@ func (c *Client) pollStatus(ctx context.Context, service Service, taskID string)
 //
 // It returns as soon as there is something to read, so a caller waiting for a
 // verification code gets it without waiting out the whole window. It returns
-// just as readily when nothing can arrive any more -- reception closed, or the
-// task was never listened on -- instead of polling to the deadline for an
-// answer that cannot change.
+// just as readily when nothing can arrive any more -- reception ended, or the
+// task has no reception -- instead of polling to the deadline for an answer
+// that cannot change.
 //
-// On timeout, while the window is still open and empty, returns an error
+// On timeout, while reception is still open and empty, returns an error
 // matching ErrTimeout (use errors.Is). A temporary HTTP 503 does not end the
 // wait: polling continues until the deadline, as in [Client.WaitForResult].
 //

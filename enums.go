@@ -44,12 +44,10 @@ const (
 	EmailTypeGmail  EmailType = "gmail"
 )
 
-// IntegrityTokenType selects the Play Integrity flow.
+// IntegrityTokenType selects the Play Integrity request.
 //
-// CLASSIC is the default and is sent on the wire by omitting the `type`
-// parameter (returns a long-lived strong-integrity token, ~1-3s).
-// STD opts into the Standard/Express flow with `type=std`
-// (returns a device-integrity token, ~200-600ms).
+// Classic is the default classic request and is sent by omitting the `type`
+// parameter. Std selects the standard request with `type=std`.
 type IntegrityTokenType string
 
 const (
@@ -57,7 +55,7 @@ const (
 	IntegrityTokenTypeStd     IntegrityTokenType = "std"
 )
 
-// PushStatusType is the failure reason for SetPushStatus refund flow.
+// PushStatusType is the failure reason reported with SetPushStatus.
 type PushStatusType string
 
 const (

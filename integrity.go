@@ -9,14 +9,14 @@ import (
 
 // IntegrityTokenRequest contains the parameters for [Client.GetIntegrityToken].
 //
-// AppVersionCode is mandatory since Key API v2026-05 — it must match the APK
-// versionCode of the target app at signing time. Valid range: 1..2_147_483_647.
+// AppVersionCode is required: the APK versionCode of the target app.
+// Valid range: 1..2_147_483_647.
 //
-// TokenType selects the Play Integrity flow:
-//   - "" or [IntegrityTokenTypeClassic] — Classic (MEETS_STRONG_INTEGRITY, ~1-3s);
-//     the `type` parameter is omitted on the wire.
-//   - [IntegrityTokenTypeStd] — Standard/Express (MEETS_DEVICE_INTEGRITY,
-//     ~200-600ms); sent as `type=std`.
+// TokenType selects the Play Integrity request:
+//   - "" or [IntegrityTokenTypeClassic] — classic request; the `type`
+//     parameter is not sent.
+//   - [IntegrityTokenTypeStd] (or "standard", "express") — standard request,
+//     sent as `type=std`.
 type IntegrityTokenRequest struct {
 	AppName        string
 	AppDevice      AppDevice

@@ -51,8 +51,9 @@ func WithHTTPClient(h *http.Client) Option {
 	}
 }
 
-// WithTimeout sets the HTTP client's per-request timeout (default 30s).
-// Ignored if [WithHTTPClient] is also passed.
+// WithTimeout sets the per-request timeout on the client's *http.Client
+// (default 30s). Options apply in order: passed after [WithHTTPClient] it
+// changes that client's Timeout; passed before it, it has no effect.
 func WithTimeout(d time.Duration) Option {
 	return func(c *Client) {
 		if d > 0 {
@@ -62,7 +63,8 @@ func WithTimeout(d time.Duration) Option {
 }
 
 // WithMaxRetries sets the maximum number of retry attempts on transient
-// failures (429, network errors). Default 3.
+// failures (429, network errors, temporary 503 on status reads). Default 3;
+// 0 disables retries.
 func WithMaxRetries(n int) Option {
 	return func(c *Client) {
 		if n >= 0 {
@@ -155,9 +157,8 @@ func (c *Client) doH(
 	return c.doMethod(ctx, http.MethodGet, endpoint, params, headers, taskID, allowErrorStatus)
 }
 
-// doMethod is do() with an explicit HTTP method. POST endpoints still pass
-// arguments via the query string (matches FastAPI's behaviour when every
-// param is declared via Query(...)); the body stays empty.
+// doMethod is do() with an explicit HTTP method. Arguments always go in the
+// query string; the body stays empty.
 func (c *Client) doMethod(
 	ctx context.Context,
 	method string,
@@ -207,13 +208,12 @@ func (c *Client) doMethod(
 			return nil, lastErr
 		}
 
-		// HTTP 503 on a read-only poll is temporary (the task store
-		// could not be read, or a proxy answered instead of the API): repeat
-		// it. A disabled service or maintenance mode is deliberate and falls
-		// through to the normal mapping below.
+		// HTTP 503 on a read-only poll is temporary: repeat it. A disabled
+		// service or maintenance mode is deliberate and falls through to the
+		// normal mapping below.
 		if resp.StatusCode == http.StatusServiceUnavailable && isReadOnlyPoll(method, endpoint) {
 			var envelope map[string]any
-			_ = json.Unmarshal(body, &envelope) // body may be plain text from a proxy
+			_ = json.Unmarshal(body, &envelope) // body may not be JSON
 			code := firstNonEmpty(asString(envelope["id"]), asString(envelope["detail"]))
 			if code != "SERVICE_DISABLED" && code != "MAINTENANCE_MODE" {
 				unavailable := mapErrorCode(resp.StatusCode, code, asString(envelope["message"]), taskID, envelope)

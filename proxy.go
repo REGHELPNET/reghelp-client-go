@@ -5,8 +5,8 @@ import "fmt"
 // ProxyConfig describes an upstream proxy for services that support it
 // (currently only RecaptchaMobile via proxyType/proxyAddress/...).
 //
-// Address up to 255 chars, Login up to 128, Password up to 256 (limits
-// enforced by the REGHelp API since v1.2.1).
+// Validate allows Address up to 255 chars, Login up to 128 and Password up
+// to 256; the API accepts a password of up to 128 characters.
 type ProxyConfig struct {
 	Type     ProxyType
 	Address  string

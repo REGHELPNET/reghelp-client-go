@@ -55,8 +55,8 @@ var (
 	ErrInvalidJSONResult = errors.New("reghelp: invalid JSON in response")
 )
 
-// ErrUnavailable marks a temporary HTTP 503 on a read-only status poll
-// (Get*Status / WaitForResult): the status could not be read and the same
+// ErrUnavailable marks a temporary HTTP 503 on a read-only poll (Get*Status,
+// GetPushes, WaitForResult, WaitForPush): the status could not be read and the same
 // request can be repeated. A disabled service, maintenance mode, and a 503 on
 // any other request (where a repeat is not known to be safe) are not
 // ErrUnavailable.

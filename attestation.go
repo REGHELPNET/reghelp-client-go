@@ -8,25 +8,21 @@ import (
 // AttestationTokenRequest contains the parameters for
 // [Client.GetAttestationToken].
 //
-// AuthKey is the only mandatory field — every other knob has a sensible
-// default on the attestation-server side. The flow is generic Android
-// Key Attestation: wraps a TEE-bound keybox from the server-side pool
-// and returns an X.509 chain with the KeyMint attestation extension
-// (OID 1.3.6.1.4.1.11129.2.1.17). Override package name, APK version
-// and signature to target any Google-issued challenge.
+// AuthKey is the only required field: the API fills in every field you
+// leave empty. The result is an X.509 certificate chain with the KeyMint
+// attestation extension (OID 1.3.6.1.4.1.11129.2.1.17) over the given
+// challenge.
 type AttestationTokenRequest struct {
 	// AuthKey is the Google-issued challenge nonce.
 	// Hex or base64 (std/url-safe), 4..512 characters.
 	AuthKey string
 
-	// Optional 32-byte hex overrides. Empty values fall back to the
-	// server's zero-array placeholder (C3/C4 normalisation rule in
-	// attestation-server).
+	// Optional, 32-byte hex each.
 	VerifiedBootKey  string
 	VerifiedBootHash string
 
-	// Optional embedded APK metadata overrides. Leave zero/empty to
-	// use the attestation-server defaults.
+	// Optional APK metadata: version code (1..2147483647), package name,
+	// signature digest (32-byte hex).
 	APKVersionCode     int
 	PackageName        string
 	APKSignatureSha256 string

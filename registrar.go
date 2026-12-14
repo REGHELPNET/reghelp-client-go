@@ -7,13 +7,12 @@ import (
 	"strings"
 )
 
-// Provider registrar flow (WhatsApp, Snapchat, …).
+// Provider registrar API.
 //
-// These endpoints bind a server-owned Android profile to a client-owned
-// registrar session, then create Play Integrity / Key Attestation tasks on
-// that pinned profile so every artifact for one registration attempt comes
-// from the SAME device instance. Mirrors the Python SDK's provider-generic
-// registrar methods. Provider is the namespace prefix on the wire, e.g.
+// These endpoints tie several artifacts to one session that the caller owns:
+// a device profile, Play Integrity tokens and Key Attestation chains. Every
+// call with the same registrar session id works on the same binding.
+// Provider is the namespace prefix on the wire, e.g.
 // "whatsapp" -> /whatsapp/registrar/start.
 
 var providerRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
@@ -29,9 +28,8 @@ func providerEndpoint(provider, endpoint string) (string, error) {
 }
 
 // idempotencyHeaders builds the Idempotency-Key header for paid registrar task
-// creation. Returns nil when requestID is empty — the Key API treats a missing
-// header as "no idempotency". Never auto-generate a key: doing so makes the
-// backend dedupe the create and the task is silently not created.
+// creation. Returns nil when requestID is empty: no key is sent then, and
+// the call is not deduplicated.
 func idempotencyHeaders(requestID string) map[string]string {
 	id := strings.TrimSpace(requestID)
 	if id == "" {
@@ -56,8 +54,10 @@ func validVersionCode(v int) error {
 
 // ── Response models ─────────────────────────────────────────────────────────
 
-// AppParamsResponse holds server-maintained opaque application metadata for a
-// registrar provider flavor.
+// AppParamsResponse holds the current parameters of a registrar provider
+// application: VersionCode and VersionName of the current build, Params to
+// pass on as they are, and NativeFieldsStale, true when part of Params still
+// matches an older build (NativeFieldsVersionCode).
 type AppParamsResponse struct {
 	Status                  string         `json:"status,omitempty"`
 	App                     string         `json:"app,omitempty"`
@@ -68,8 +68,9 @@ type AppParamsResponse struct {
 	VersionName             string         `json:"versionName,omitempty"`
 }
 
-// RegistrarBindingResponse describes the Android profile bound to one
-// client-owned registrar session. An unknown session is a normal, readable
+// RegistrarBindingResponse describes the device profile bound to one
+// registrar session (ProfileID, DeviceProfile with device and build
+// properties). An unknown session is a normal, readable
 // outcome: Status == "not_found" with HTTP 200 (branch on Status, don't treat
 // it as an error).
 type RegistrarBindingResponse struct {
@@ -109,12 +110,11 @@ type BoundIntegrityStatusResponse struct {
 }
 
 // BoundAttestationStatusResponse is an Android Key Attestation result tied to a
-// binding. On TaskStatusDone the SignResponse payload is populated
-// (Authorization = base64 chain DER, optional Sign, leaf private key).
-// KeyboxDeviceID is an opaque "kb_<hex>" token for the keybox serving this
-// session: steady while the session keeps it, different after a rebind,
-// unrelated to what another session is told about the same keybox, and empty
-// when none is bound.
+// binding. On TaskStatusDone it carries Authorization (base64 of the
+// concatenated DER chain), the optional Sign and the leaf private key.
+// KeyboxDeviceID is an opaque "kb_<hex>" id of the attestation key bound to
+// the session: stable while the binding keeps that key, different after a
+// rebind, meaningful only within this session, and empty when none is bound.
 type BoundAttestationStatusResponse struct {
 	ID                 string         `json:"id,omitempty"`
 	Status             TaskStatus     `json:"status"`
@@ -133,8 +133,8 @@ type BoundAttestationStatusResponse struct {
 
 // ── Methods ─────────────────────────────────────────────────────────────────
 
-// GetProviderAppParams fetches server-maintained opaque app parameters for a
-// provider flavor (e.g. provider="whatsapp", appName="wa").
+// GetProviderAppParams fetches the current parameters of a provider
+// application (e.g. provider="whatsapp", appName="wa").
 func (c *Client) GetProviderAppParams(ctx context.Context, provider, appName string) (*AppParamsResponse, error) {
 	ep, err := providerEndpoint(provider, "/appParams")
 	if err != nil {
@@ -165,8 +165,8 @@ type StartRegistrarRequest struct {
 	RequestID string
 }
 
-// StartRegistrar idempotently binds an Android profile to a client-owned
-// registrar session.
+// StartRegistrar binds a device profile to a registrar session. Repeating it
+// for the same session returns the same binding.
 func (c *Client) StartRegistrar(ctx context.Context, req StartRegistrarRequest) (*RegistrarBindingResponse, error) {
 	ep, err := providerEndpoint(req.Provider, "/registrar/start")
 	if err != nil {
@@ -197,8 +197,7 @@ func (c *Client) StartRegistrar(ctx context.Context, req StartRegistrarRequest) 
 	return out, nil
 }
 
-// GetRegistrarBinding reads the profile binding for a client-owned registrar
-// session. A missing session returns Status == "not_found" (HTTP 200), not an
+// GetRegistrarBinding reads the profile binding of a registrar session. A missing session returns Status == "not_found" (HTTP 200), not an
 // error — branch on the Status field.
 func (c *Client) GetRegistrarBinding(ctx context.Context, provider, registrarSessionID string) (*RegistrarBindingResponse, error) {
 	ep, err := providerEndpoint(provider, "/registrar/getBinding")
@@ -227,13 +226,13 @@ type BoundIntegrityTokenRequest struct {
 	AppName            string
 	Nonce              string // URL-safe Base64, 16..500 chars
 	AppVersionCode     int
-	// TokenType: "" omits the type (server default), [IntegrityTokenTypeStd]
+	// TokenType: "" omits the type (API default), [IntegrityTokenTypeStd]
 	// sends type=std, [IntegrityTokenTypeClassic] sends type=classic.
 	TokenType IntegrityTokenType
 	RequestID string
 }
 
-// GetBoundIntegrityToken creates a Play Integrity task on the registrar
+// GetBoundIntegrityToken creates a Play Integrity task for the registrar
 // session's bound profile.
 func (c *Client) GetBoundIntegrityToken(ctx context.Context, req BoundIntegrityTokenRequest) (*BoundArtifactTaskResponse, error) {
 	ep, err := providerEndpoint(req.Provider, "/integrity/getToken")
@@ -313,7 +312,7 @@ type BoundAttestationTokenRequest struct {
 	RequestID          string
 }
 
-// GetBoundAttestationToken creates a Key Attestation task on the registrar
+// GetBoundAttestationToken creates a Key Attestation task for the registrar
 // session's bound profile.
 func (c *Client) GetBoundAttestationToken(ctx context.Context, req BoundAttestationTokenRequest) (*BoundArtifactTaskResponse, error) {
 	ep, err := providerEndpoint(req.Provider, "/attestation/getToken")

@@ -18,8 +18,8 @@ type BalanceResponse struct {
 	Currency string  `json:"currency"`
 }
 
-// TokenResponse is the create-task response shared by Push / VoIP /
-// Email / Integrity / Recaptcha getToken endpoints.
+// TokenResponse is the create-task response of the Push, VoIP, Integrity,
+// Attestation and reCAPTCHA Mobile getToken endpoints.
 type TokenResponse struct {
 	Status  string  `json:"status"`
 	ID      string  `json:"id"`
@@ -41,8 +41,9 @@ type EmailGetResponse struct {
 	Balance float64 `json:"balance"`
 }
 
-// StatusResponse is the common shape of all *getStatus endpoints. Concrete
-// token / code fields are populated only when Status == TaskStatusDone.
+// StatusResponse is the common part of the task status responses. Concrete
+// token / code fields are populated only when Status == TaskStatusDone; on
+// TaskStatusError, Message carries the reason.
 type StatusResponse struct {
 	ID      string     `json:"id"`
 	Status  TaskStatus `json:"status"`
@@ -55,28 +56,27 @@ type PushStatusResponse struct {
 	Token string `json:"token,omitempty"`
 }
 
-// ReceivedPush is one notification the worker received on an issued push token.
+// ReceivedPush is one notification received on an issued push token.
 type ReceivedPush struct {
 	ReceivedAt time.Time `json:"receivedAt"`
 	// PushType is the APNs notification type, 8 for a message; 0 when absent,
 	// which is always the case on FCM.
 	PushType  int    `json:"pushType,omitempty"`
 	MessageID string `json:"messageId"`
-	// Payload is the body as the transport delivered it. Registered with a
-	// secret -- mandatory for FCM and VoIP -- the ciphertext arrives in a "p"
-	// field and only that key reads it; without one the alert is in the clear.
-	// The transport may add keys of its own next to "p": on FCM Google adds
-	// "google.c.sender.id", so an encrypted FCM body has two keys, not one. A
-	// body that is not a JSON object arrives as {"raw": "<base64>"}.
+	// Payload is the body as the transport delivered it. When the token was
+	// registered with a secret (required for FCM and VoIP), the ciphertext
+	// arrives in a "p" field and only that key reads it; without one the alert
+	// is in the clear. The transport may add keys of its own next to "p": on
+	// FCM that is "google.c.sender.id". A body that is not a JSON object
+	// arrives as {"raw": "<base64>"}.
 	Payload map[string]any `json:"payload,omitempty"`
 }
 
 // PushListResponse is the push.getPushes result: the notifications received on
 // the token of one push task.
 //
-// Separate from [PushStatusResponse] on purpose. The paid result of a push task
-// is the token; reception is an add-on, and reading it never changes the task,
-// charges or refunds.
+// The paid result of a push task is the token; reading notifications never
+// changes the task, charges or refunds.
 //
 // Status is a plain string rather than [TaskStatus] so a value this client does
 // not know cannot turn a readable answer into a decode error; it still compares
@@ -86,19 +86,18 @@ type PushListResponse struct {
 	Status string `json:"status"`
 	// Pushes holds up to 8 most recent bodies, in arrival order.
 	Pushes []ReceivedPush `json:"pushes,omitempty"`
-	// PushesUntil is the end of the reception window, UTC. Nil means nothing
-	// listened on this task, so no notification can ever appear for it.
-	// Reception works on iOS (APNs) and on Android (FCM), and even within one
-	// platform a task can land on a node without it.
+	// PushesUntil is the end of reception, UTC. Nil means this task has no
+	// reception and no notification will appear for it; that is a normal
+	// answer, not an error.
 	PushesUntil *time.Time `json:"pushesUntil,omitempty"`
-	// PushesClosed is why reception stopped: window, limit, transport,
-	// protocol, proxy_window, listener_busy, cancelled, shutdown, disabled.
+	// PushesClosed is set once reception has ended: "window" when its time
+	// ran out, another code when it stopped earlier.
 	PushesClosed string `json:"pushesClosed,omitempty"`
 	// PushesCount is everything that arrived, bodies already dropped included.
 	PushesCount int `json:"pushesCount"`
 }
 
-// Listened reports whether the worker listened on this token at all.
+// Listened reports whether this task has reception at all.
 func (r *PushListResponse) Listened() bool { return r.PushesUntil != nil }
 
 // Finished reports whether nothing more can arrive, so polling can stop.
@@ -139,12 +138,11 @@ type RecaptchaMobileStatusResponse struct {
 
 // AttestationStatusResponse is the attestation.getStatus result.
 //
-// On TaskStatusDone the full SignResponse payload is returned: an
-// X.509 certificate chain (base64-encoded DER concatenation), the
-// optional ECDSA signature over the request's enc field, and the leaf
-// private key (PKCS#8 / base64). KeyboxDeviceID stays empty: the server
-// no longer discloses which keybox served a plain attestation task. Only
-// the registrar flow reports the keybox bound to a session.
+// On TaskStatusDone it carries the X.509 certificate chain (base64 of the
+// concatenated DER), the optional ECDSA signature over the request's Enc
+// field, and the leaf private key (base64 PKCS#8). KeyboxDeviceID is always
+// empty here and kept for compatibility; the registrar API reports it for
+// bound sessions.
 type AttestationStatusResponse struct {
 	StatusResponse
 	Authorization     string `json:"authorization,omitempty"`

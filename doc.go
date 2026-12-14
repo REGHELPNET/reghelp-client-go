@@ -1,17 +1,15 @@
-// Package reghelp is the official Go SDK for the REGHelp Key API — push tokens
-// (APNS, FCM), reCAPTCHA Mobile, Google Play Integrity,
-// iCloud Hide My Email, Gmail OAuth and VoIP push, with typed errors,
-// configurable retries and zero external dependencies.
-//
-// It mirrors the Python SDK (github.com/REGHELPNET/reghelp_client) in feature
-// coverage and method naming while following Go idioms: context-first APIs,
-// typed errors via [errors.As] / [errors.Is], and stdlib-only HTTP transport.
+// Package reghelp is the Go client for the REGHelp Key API
+// (https://api.reghelp.net): push and VoIP push tokens, notifications
+// received on an issued token, iCloud and Gmail addresses with verification
+// codes, Google Play Integrity tokens, Android Key Attestation, reCAPTCHA
+// Mobile and the provider registrar API. It has no dependencies outside the
+// standard library.
 //
 // # Quick start
 //
-//	cli := reghelp.New("your_api_key")
-//
+//	cli := reghelp.New(os.Getenv("REGHELP_API_KEY"))
 //	ctx := context.Background()
+//
 //	bal, err := cli.GetBalance(ctx)
 //	if err != nil {
 //	    log.Fatal(err)
@@ -25,18 +23,18 @@
 //	if err != nil {
 //	    log.Fatal(err)
 //	}
-//	status, err := cli.WaitForResult(ctx, task.ID, reghelp.ServicePush, 180*time.Second, 2*time.Second)
+//	res, err := cli.WaitForResult(ctx, task.ID, reghelp.ServicePush, 180*time.Second, 2*time.Second)
 //	if err != nil {
 //	    log.Fatal(err)
 //	}
-//	log.Printf("push token: %s", status.(*reghelp.PushStatusResponse).Token)
+//	st := res.(*reghelp.PushStatusResponse)
+//	log.Printf("%s %s", st.Status, st.Token)
 //
-// Notifications that arrive on an issued push token are read separately, with
-// GetPushes and WaitForPush — readable only when the token was registered
-// without a secret, since a registered key makes Telegram encrypt the body. The
-// paid result of a push task is the token, so
-// those calls are free and write nothing.
+// Every paid service works the same way: a Get…Token call creates a task and
+// returns its ID, the matching Get…Status call (or [Client.WaitForResult])
+// reads the result. Notifications sent to an issued push token are read with
+// [Client.GetPushes] and [Client.WaitForPush]; those calls are free.
 //
-// All services (Push, VoIP, Email, Integrity, RecaptchaMobile) are
-// supported. See examples/basic for an end-to-end demo.
+// See the README for the full reference and examples/basic for a runnable
+// demo.
 package reghelp
