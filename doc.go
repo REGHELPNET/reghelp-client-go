@@ -32,7 +32,9 @@
 //	log.Printf("push token: %s", status.(*reghelp.PushStatusResponse).Token)
 //
 // Notifications that arrive on an issued push token are read separately, with
-// GetPushes and WaitForPush: the paid result of a push task is the token, so
+// GetPushes and WaitForPush — readable only when the token was registered
+// without a secret, since a registered key makes Telegram encrypt the body. The
+// paid result of a push task is the token, so
 // those calls are free and write nothing.
 //
 // All services (Push, VoIP, Email, Integrity, RecaptchaMobile) are

@@ -4,6 +4,22 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.2] - 2026-12-14
+
+### Documentation
+
+- Reception works on Android (FCM) as well, not "is being rolled out": a real
+  Telegram notification reached an Android push task and came back through
+  `GET /push/getPushes` on 13.12.2026. The caveat that stays is the one that
+  always mattered -- a window does not open for every task even within one
+  platform, so check `Listened()` before waiting on a code.
+- An encrypted FCM body has two keys, not one. Next to Telegram's ciphertext in
+  `p`, Google adds `google.c.sender.id` of its own. Said where the field is
+  described, not only in this file.
+- `ReceivedPush.PushType` is 0 on FCM always, since the field is an APNs one.
+
+No code changed in this release; the user agent carries the new version.
+
 ## [1.6.1] - 2026-12-14
 
 ### Documentation

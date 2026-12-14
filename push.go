@@ -58,6 +58,15 @@ func (c *Client) GetPushStatus(ctx context.Context, taskID string) (*PushStatusR
 // it, which is a normal answer rather than an error. A non-empty PushesClosed
 // means reception has stopped and polling can end.
 //
+// Whether a body is readable is decided by your device registration, not by the
+// platform: account.registerDevice takes a secret, and without one -- which
+// plain APNs (token_type=1) allows -- Telegram sends the alert in the clear with
+// the code in aps.alert. With a 256-byte key, mandatory for FCM (token_type=2)
+// and VoIP (token_type=9) and always present in the official clients, Telegram
+// encrypts the body: the ciphertext arrives in a "p" field, next to whatever the
+// transport adds of its own (google.c.sender.id on FCM). We never see that key
+// and cannot decrypt for you.
+//
 // A /pushVoip/getToken task id is accepted too.
 func (c *Client) GetPushes(ctx context.Context, taskID string) (*PushListResponse, error) {
 	raw, err := c.do(ctx, "/push/getPushes", map[string]string{"id": taskID}, taskID, true)

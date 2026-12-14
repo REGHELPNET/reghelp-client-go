@@ -58,13 +58,16 @@ type PushStatusResponse struct {
 // ReceivedPush is one notification the worker received on an issued push token.
 type ReceivedPush struct {
 	ReceivedAt time.Time `json:"receivedAt"`
-	// PushType is the APNs notification type, 8 for a message; 0 when absent.
+	// PushType is the APNs notification type, 8 for a message; 0 when absent,
+	// which is always the case on FCM.
 	PushType  int    `json:"pushType,omitempty"`
 	MessageID string `json:"messageId"`
 	// Payload is the body as the transport delivered it. Registered with a
 	// secret -- mandatory for FCM and VoIP -- the ciphertext arrives in a "p"
-	// field and only that key reads it; without one the alert is in the clear. A body that is
-	// not a JSON object arrives as {"raw": "<base64>"}.
+	// field and only that key reads it; without one the alert is in the clear.
+	// The transport may add keys of its own next to "p": on FCM Google adds
+	// "google.c.sender.id", so an encrypted FCM body has two keys, not one. A
+	// body that is not a JSON object arrives as {"raw": "<base64>"}.
 	Payload map[string]any `json:"payload,omitempty"`
 }
 
@@ -85,8 +88,8 @@ type PushListResponse struct {
 	Pushes []ReceivedPush `json:"pushes,omitempty"`
 	// PushesUntil is the end of the reception window, UTC. Nil means nothing
 	// listened on this task, so no notification can ever appear for it.
-	// Reception works on iOS (APNs) and is being rolled out on Android (FCM),
-	// and even within one platform a task can land on a node without it.
+	// Reception works on iOS (APNs) and on Android (FCM), and even within one
+	// platform a task can land on a node without it.
 	PushesUntil *time.Time `json:"pushesUntil,omitempty"`
 	// PushesClosed is why reception stopped: window, limit, transport,
 	// protocol, proxy_window, listener_busy, cancelled, shutdown, disabled.

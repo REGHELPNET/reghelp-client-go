@@ -117,6 +117,10 @@ func (c *Client) pollStatus(ctx context.Context, service Service, taskID string)
 // On timeout, while the window is still open and empty, returns an error
 // matching ErrTimeout (use errors.Is). A temporary HTTP 503 does not end the
 // wait: polling continues until the deadline, as in [Client.WaitForResult].
+//
+// What arrives is the body as the transport delivered it: readable only if the
+// token was registered without a secret; otherwise the ciphertext sits in
+// Payload["p"] and is yours to decrypt. See [Client.GetPushes].
 func (c *Client) WaitForPush(
 	ctx context.Context,
 	taskID string,

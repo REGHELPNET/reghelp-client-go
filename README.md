@@ -4,13 +4,13 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/REGHELPNET/reghelp-client-go)](https://goreportcard.com/report/github.com/REGHELPNET/reghelp-client-go)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Current release / Текущий релиз: **v1.6.1**.
+Current release / Текущий релиз: **v1.6.2**.
 
 ```bash
-go get github.com/REGHELPNET/reghelp-client-go@v1.6.1
+go get github.com/REGHELPNET/reghelp-client-go@v1.6.2
 ```
 
-**v1.6.0** adds `GetPushes` and `WaitForPush`: the notifications received on an issued push token, read from `GET /push/getPushes`. Free, and they write nothing. Reception works on iOS (APNs) and is being rolled out on Android (FCM). / В **v1.6.0** добавлены `GetPushes` и `WaitForPush` — уведомления, принятые на выданный push-токен, с адреса `GET /push/getPushes`. Бесплатно, и ничего не пишут. Приём работает на iOS (APNs), на Android (FCM) разворачивается.
+**v1.6.2** adds `GetPushes` and `WaitForPush`: the notifications received on an issued push token, read from `GET /push/getPushes`. Free, and they write nothing. Reception works on iOS (APNs) and is being rolled out on Android (FCM); whether a body is readable depends on the `secret` you registered the token with, not on the platform.
 
 Official Go client for the **REGHelp Key API**. Automate APNS / FCM push tokens, Google Play Integrity attestation, reCAPTCHA Mobile, iCloud Hide My Email and Gmail OAuth flows from idiomatic Go — context-first, typed errors, zero dependencies (stdlib only), production-tested. Drop-in companion to the Python SDK [`reghelp_client`](https://github.com/REGHELPNET/reghelp_client) for teams that need an `async`/`await`-style Go API for QA automation, mobile attestation, Telegram bot registration and backend integration tests.
 
@@ -171,8 +171,7 @@ snapshot, _ := cli.GetPushes(ctx, task.ID)
 nothing more can arrive: reception closed (`PushesClosed`), or there was no
 window at all (`PushesUntil` nil, `Listened()` false). Reception works on iOS
 (APNs) and is being rolled out on Android (FCM); a window does not open for
-every task even within one platform, so check `Listened()` before waiting on a
-code. `PushesCount` is everything that arrived, while `Pushes` holds the last
+every task even within one platform, so check `Listened()` before waiting on a code. `PushesCount` is everything that arrived, while `Pushes` holds the last
 few bodies -- `Dropped()` says how many were pushed out.
 
 Plain or encrypted is decided by your device registration.
@@ -180,7 +179,10 @@ Plain or encrypted is decided by your device registration.
 (`token_type=1`) allows, Telegram sends the alert in the clear and the code is
 in `aps.alert`; with a 256-byte key -- mandatory for FCM (`token_type=2`) and
 VoIP (`token_type=9`) -- Telegram encrypts the body: the ciphertext arrives in
-a `p` field, and only the holder of that key can read it. We never see your key and cannot decrypt for you.
+a `p` field, and only the holder of that key can read it. The transport may add
+keys of its own next to it: on FCM Google adds `google.c.sender.id`, so an
+encrypted FCM body has two keys, not one. We never see your key and cannot
+decrypt for you.
 
 Full endpoint reference, response fields and stop codes:
 <https://reghelp.net/api-docs#push-getpushes>.
