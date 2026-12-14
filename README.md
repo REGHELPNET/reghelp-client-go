@@ -35,6 +35,7 @@ import "github.com/REGHELPNET/reghelp-client-go" // package reghelp
 11. [Android Key Attestation](#android-key-attestation)
 12. [reCAPTCHA Mobile](#recaptcha-mobile)
 13. [Provider registrar API](#provider-registrar-api)
+    — [One device profile for Integrity and Attestation](#one-device-profile-for-integrity-and-attestation)
 14. [Webhooks](#webhooks)
 15. [Automatic retries](#automatic-retries)
 16. [Errors](#errors)
@@ -343,6 +344,11 @@ res, err := cli.WaitForResult(ctx, task.ID, reghelp.ServiceAttestation, 0, 0)
 att := res.(*reghelp.AttestationStatusResponse)
 ```
 
+This call is standalone: the chain is built from the API's own defaults, not
+from a device profile of yours. To get a chain that belongs to the same device
+as your Play Integrity tokens, use the [registrar API](#provider-registrar-api)
+instead.
+
 Only `AuthKey` is required; empty fields are filled in by the API. When the
 task is `done`, `AttestationStatusResponse` carries:
 
@@ -382,6 +388,36 @@ profile, Play Integrity tokens and Key Attestation chains. You choose the
 registrar session id (6–160 characters); every call with that id works on the
 same binding. `Provider` names the provider namespace, for example `whatsapp`.
 
+### One device profile for Integrity and Attestation
+
+A binding pins one Android device profile to your session, and both the Play
+Integrity tokens and the Key Attestation chains of that session are issued for
+that profile. The device and build properties the chain attests — Android
+version, security patch level, verified boot values and the package — come from
+the same profile the Integrity tokens are computed on, so the two artifacts
+describe one device rather than two unrelated ones.
+
+What this means for your code:
+
+* `StartRegistrar` pins the profile. `GetBoundIntegrityToken` pins one too when
+  the session has none yet, so either call can open a session.
+* `GetBoundAttestationToken` never pins one. Call it after the session has a
+  profile, otherwise the API answers HTTP 409 with `PROFILE_NOT_BOUND`. After
+  that, Integrity and Attestation can be requested in any order and as often as
+  you need.
+* `ProfileID` names the pinned profile and `DeviceProfile` carries its
+  properties: `model`, `device`, `brand`, `manufacturer`, `product`,
+  `fingerprint`, `build_id`, `android_sdk`, `android_version`, `hardware`,
+  `board`, `total_ram`, `os_patch`, `boot_patch`, `vendor_patch`. Fields the
+  profile does not have are left out. Use them for the device properties your
+  own client reports, so it matches the device the artifacts were issued for.
+* `LeaseUntil` is when the session's hold on that profile expires, as an
+  ISO-8601 time. Every call on the session pushes it further out; a session left
+  idle past it can be given a different profile.
+* A status call that reports `Message == "PROFILE_MISMATCH"` with
+  `Status == "error"` means the result does not belong to the session's current
+  profile. Start a new session rather than using it.
+
 ```go
 params, err := cli.GetProviderAppParams(ctx, "whatsapp", "wa")
 vc := *params.VersionCode
@@ -404,7 +440,7 @@ integrity, err := cli.GetBoundIntegrityStatus(ctx, "whatsapp", task.ID, "my-sess
 att, err := cli.GetBoundAttestationToken(ctx, reghelp.BoundAttestationTokenRequest{
 	Provider: "whatsapp", RegistrarSessionID: "my-session-0001",
 	AuthKey: authKey, AppName: "wa", AppVersionCode: vc,
-	APKSignatureSha256: "<32-byte hex>", // required
+	APKSignatureSha256: "<32-byte hex>", // optional, filled in by the API when empty
 	Enc:                "",              // optional base64 payload to sign with the leaf key
 })
 attestation, err := cli.GetBoundAttestationStatus(ctx, "whatsapp", att.ID, "my-session-0001")
@@ -425,9 +461,10 @@ attestation, err := cli.GetBoundAttestationStatus(ctx, "whatsapp", att.ID, "my-s
   are), `NativeFieldsStale` (true when part of `Params` still matches an older
   build, `NativeFieldsVersionCode`).
 * `StartRegistrar` returns the same binding when repeated for the same session.
-  `RegistrarBindingResponse` carries `Status`, `Provider`, `AppName`,
-  `RegistrarSessionID`, `ProfileID`, `DeviceProfile` (device and build
-  properties), `Message`, `Detail`.
+  `RegistrarBindingResponse` carries `Status`, `RegistrarSessionID`,
+  `ProfileID`, `DeviceProfile` (device and build properties), `KeyboxDeviceID`,
+  `LeaseUntil`, `Message`, `Detail`. `Provider` and `AppName` are not sent by
+  the API and stay empty.
 * `GetRegistrarBinding` for an unknown session returns `Status == "not_found"`
   instead of an error.
 * Bound status calls return the response as is, including `Error`, `Reason`,
@@ -442,11 +479,16 @@ attestation, err := cli.GetBoundAttestationStatus(ctx, "whatsapp", att.ID, "my-s
   `Idempotency-Key` header: a repeat with the same key and the same parameters
   returns the original result instead of a second task. Without `RequestID` no
   key is sent.
-* `Provider` must match `^[a-z][a-z0-9_-]{0,63}$`; session ids, app names,
-  `AuthKey` and `APKSignatureSha256` must not be empty; nonces are 16–500
-  characters; `AppVersionCode` must be 1..2147483647. Invalid values return an error
-  matching `ErrInvalidParameter` before anything is sent.
-* Registrar requests have no `Ref` or `Webhook` field.
+* `APKSignatureSha256` is optional: left empty, the API fills it in for the
+  application's current release.
+* `BoundIntegrityTokenRequest` has no `AndroidSDK` field: in a registrar
+  session the Android API level comes from the bound profile.
+* `Provider` must match `^[a-z][a-z0-9_-]{0,63}$`; session ids, app names and
+  `AuthKey` must not be empty; nonces are 16–500 characters; `AppVersionCode`
+  must be 1..2147483647; an unknown `TokenType` is rejected. Invalid values
+  return an error matching `ErrInvalidParameter` before anything is sent.
+* Registrar requests have no `Ref` or `Webhook` field in this client, although
+  the API accepts both.
 
 ## Webhooks
 
@@ -686,6 +728,10 @@ AppVersionCode, AndroidSDK, TokenType, Ref, Webhook})`. `Nonce` — URL-safe Bas
 base64 склеенных DER), `LeafPrivateKeyB64` (base64 PKCS#8), `Sign` (подпись
 `Enc`, если он передан). `KeyboxDeviceID` здесь всегда пустой.
 
+Этот вызов самостоятельный: цепочка строится на значениях API по умолчанию, а
+не на вашем профиле устройства. Цепочку того же устройства, что и ваши токены
+Play Integrity, даёт [API регистратора](#api-регистратора).
+
 ## reCAPTCHA Mobile
 
 `GetRecaptchaMobileToken(ctx, RecaptchaMobileRequest{AppName, AppDevice,
@@ -700,7 +746,40 @@ API регистратора привязывает к одной вашей с�
 Play Integrity и цепочки Key Attestation. Идентификатор сессии (6–160
 символов) выбираете вы. Методы и адреса — в таблице английской части.
 
+### Один профиль устройства для Integrity и аттестации
+
+Привязка закрепляет за сессией один профиль Android-устройства, и токены Play
+Integrity и цепочки Key Attestation этой сессии выпускаются на этот профиль.
+Свойства устройства и сборки, которые подтверждает цепочка — версия Android,
+уровень патча безопасности, значения verified boot, пакет приложения — берутся
+из того же профиля, на котором считаются токены Integrity. Поэтому оба
+результата описывают одно устройство, а не два разных.
+
+Что это значит на практике:
+
+* Профиль закрепляет `StartRegistrar`, а также `GetBoundIntegrityToken`, если
+  у сессии профиля ещё нет. Открыть сессию можно любым из двух.
+* `GetBoundAttestationToken` профиль не закрепляет. Вызывайте его, когда у
+  сессии уже есть профиль, иначе API ответит HTTP 409 с `PROFILE_NOT_BOUND`.
+  Дальше Integrity и аттестацию можно запрашивать в любом порядке и сколько
+  нужно.
+* `ProfileID` называет закреплённый профиль, а `DeviceProfile` несёт его
+  свойства: `model`, `device`, `brand`, `manufacturer`, `product`,
+  `fingerprint`, `build_id`, `android_sdk`, `android_version`, `hardware`,
+  `board`, `total_ram`, `os_patch`, `boot_patch`, `vendor_patch`. Отсутствующие
+  в профиле поля не приходят. Используйте их для свойств устройства, которые
+  сообщает ваш клиент, чтобы они совпадали с устройством выданных результатов.
+* `LeaseUntil` — время (ISO-8601), до которого профиль закреплён за сессией.
+  Каждый вызов сессии продлевает его; простоявшая дольше сессия может получить
+  другой профиль.
+* `Status == "error"` с `Message == "PROFILE_MISMATCH"` в ответе статуса
+  значит, что результат не принадлежит текущему профилю сессии. Заводите новую
+  сессию, а не используйте такой результат.
+
 * `StartRegistrar` при повторе для той же сессии возвращает ту же привязку.
+  `RegistrarBindingResponse` несёт `Status`, `RegistrarSessionID`, `ProfileID`,
+  `DeviceProfile`, `KeyboxDeviceID`, `LeaseUntil`, `Message`, `Detail`.
+  `Provider` и `AppName` API не отдаёт, они остаются пустыми.
 * `GetRegistrarBinding` для неизвестной сессии возвращает
   `Status == "not_found"`, а не ошибку.
 * `KeyboxDeviceID` в `BoundAttestationStatusResponse` — непрозрачный
@@ -711,6 +790,10 @@ Play Integrity и цепочки Key Attestation. Идентификатор с�
 * `RequestID` трёх создающих запросов уходит заголовком `Idempotency-Key`:
   повтор с тем же ключом и параметрами возвращает исходный результат. Без
   `RequestID` ключ не отправляется.
+* `APKSignatureSha256` необязателен: если он пуст, API подставит подпись
+  текущего релиза приложения.
+* Полей `Ref` и `Webhook` у запросов регистратора в этом клиенте нет, хотя API
+  принимает оба.
 
 ## Вебхуки
 

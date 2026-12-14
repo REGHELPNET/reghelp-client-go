@@ -4,6 +4,39 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-14
+
+### Added
+
+- `RegistrarBindingResponse.LeaseUntil`: when the session's hold on its device
+  profile expires, as an ISO-8601 time. Every call on the session extends it.
+- `RegistrarBindingResponse.KeyboxDeviceID`, which the binding response carries
+  next to the profile.
+
+### Fixed
+
+- `GetBoundAttestationToken` no longer requires `APKSignatureSha256`: the API
+  fills it in for the application's current release when it is omitted.
+- `GetBoundIntegrityToken` rejects an unknown `TokenType` with an error
+  matching `ErrInvalidParameter`, as `GetIntegrityToken` does. It used to drop
+  the value silently.
+
+### Documentation
+
+- The README explains the one device profile a registrar session pins: both the
+  Play Integrity tokens and the Key Attestation chains of that session are
+  issued for it, which call pins it, that `GetBoundAttestationToken` answers
+  HTTP 409 `PROFILE_NOT_BOUND` without one, what `DeviceProfile` carries, and
+  what `PROFILE_MISMATCH` means.
+- `GetAttestationToken` is documented as standalone: its chain comes from the
+  API's defaults, not from a device profile of yours.
+- The README no longer promises `Provider` and `AppName` on a binding response:
+  the API does not send them.
+
+### Changed
+
+- Default User-Agent is now `reghelp-client-go/1.9.0`.
+
 ## [1.8.0] - 2026-12-14
 
 ### Added

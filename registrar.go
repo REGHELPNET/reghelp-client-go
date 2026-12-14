@@ -2,6 +2,7 @@ package reghelp
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -70,9 +71,14 @@ type AppParamsResponse struct {
 
 // RegistrarBindingResponse describes the device profile bound to one
 // registrar session (ProfileID, DeviceProfile with device and build
-// properties). An unknown session is a normal, readable
-// outcome: Status == "not_found" with HTTP 200 (branch on Status, don't treat
-// it as an error).
+// properties). Both the Play Integrity tokens and the Key Attestation chains
+// of that session are produced for this one profile. An unknown session is a
+// normal, readable outcome: Status == "not_found" with HTTP 200 (branch on
+// Status, don't treat it as an error).
+//
+// LeaseUntil is when the session's hold on the profile expires; every call on
+// the session extends it. Provider and AppName are not sent by the API and
+// stay empty; they are kept for compatibility.
 type RegistrarBindingResponse struct {
 	Status             string         `json:"status"`
 	Provider           string         `json:"provider,omitempty"`
@@ -80,6 +86,8 @@ type RegistrarBindingResponse struct {
 	RegistrarSessionID string         `json:"registrarSessionId,omitempty"`
 	ProfileID          string         `json:"profile_id,omitempty"`
 	DeviceProfile      map[string]any `json:"device_profile,omitempty"`
+	KeyboxDeviceID     string         `json:"keyboxDeviceId,omitempty"`
+	LeaseUntil         string         `json:"lease_until,omitempty"`
 	Message            string         `json:"message,omitempty"`
 	Detail             string         `json:"detail,omitempty"`
 }
@@ -232,12 +240,14 @@ type BoundIntegrityTokenRequest struct {
 	AppVersionCode     int
 	// TokenType: "" omits the type (API default), [IntegrityTokenTypeStd]
 	// sends type=std, [IntegrityTokenTypeClassic] sends type=classic.
+	// Any other value is rejected with INVALID_PARAM before sending.
 	TokenType IntegrityTokenType
 	RequestID string
 }
 
 // GetBoundIntegrityToken creates a Play Integrity task for the registrar
-// session's bound profile.
+// session's bound profile. It binds a profile to the session when none is
+// bound yet, so it may be the first call of a session.
 func (c *Client) GetBoundIntegrityToken(ctx context.Context, req BoundIntegrityTokenRequest) (*BoundArtifactTaskResponse, error) {
 	ep, err := providerEndpoint(req.Provider, "/integrity/getToken")
 	if err != nil {
@@ -268,6 +278,8 @@ func (c *Client) GetBoundIntegrityToken(ctx context.Context, req BoundIntegrityT
 		params["type"] = "classic"
 	case "":
 		// omit — server default
+	default:
+		return nil, &Error{Code: "INVALID_PARAM", Message: fmt.Sprintf("unknown TokenType %q: use classic or std", req.TokenType)}
 	}
 	raw, err := c.doH(ctx, ep, params, idempotencyHeaders(req.RequestID), "", false)
 	if err != nil {
@@ -311,13 +323,18 @@ type BoundAttestationTokenRequest struct {
 	AuthKey            string
 	AppName            string
 	AppVersionCode     int
-	APKSignatureSha256 string // 64-hex; required by the registrar attestation flow
+	// APKSignatureSha256 is a 64-hex digest. Optional: left empty, the API
+	// fills it in for the application's current release.
+	APKSignatureSha256 string
 	Enc                string // optional base64 payload to ECDSA-sign with the leaf key
 	RequestID          string
 }
 
 // GetBoundAttestationToken creates a Key Attestation task for the registrar
-// session's bound profile.
+// session's bound profile. The session must already have one: call
+// [Client.StartRegistrar] or [Client.GetBoundIntegrityToken] first, otherwise
+// the API answers HTTP 409 with PROFILE_NOT_BOUND. The chain is issued for the
+// bound profile, so it matches the Play Integrity tokens of the same session.
 func (c *Client) GetBoundAttestationToken(ctx context.Context, req BoundAttestationTokenRequest) (*BoundArtifactTaskResponse, error) {
 	ep, err := providerEndpoint(req.Provider, "/attestation/getToken")
 	if err != nil {
@@ -332,9 +349,6 @@ func (c *Client) GetBoundAttestationToken(ctx context.Context, req BoundAttestat
 	if err := requireText(req.AppName, "AppName"); err != nil {
 		return nil, err
 	}
-	if err := requireText(req.APKSignatureSha256, "APKSignatureSha256"); err != nil {
-		return nil, err
-	}
 	if err := validVersionCode(req.AppVersionCode); err != nil {
 		return nil, err
 	}
@@ -343,7 +357,9 @@ func (c *Client) GetBoundAttestationToken(ctx context.Context, req BoundAttestat
 		"authkey":            req.AuthKey,
 		"appName":            req.AppName,
 		"appVersionCode":     strconv.Itoa(req.AppVersionCode),
-		"apkSignatureSha256": req.APKSignatureSha256,
+	}
+	if req.APKSignatureSha256 != "" {
+		params["apkSignatureSha256"] = req.APKSignatureSha256
 	}
 	if req.Enc != "" {
 		params["enc"] = req.Enc
