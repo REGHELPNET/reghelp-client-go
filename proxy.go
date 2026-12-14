@@ -6,7 +6,7 @@ import "fmt"
 // (currently only RecaptchaMobile via proxyType/proxyAddress/...).
 //
 // Validate allows Address up to 255 chars, Login up to 128 and Password up
-// to 256; the API accepts a password of up to 128 characters.
+// to 128, the API's limit for a password.
 type ProxyConfig struct {
 	Type     ProxyType
 	Address  string
@@ -32,8 +32,8 @@ func (p ProxyConfig) Validate() error {
 	if len(p.Login) > 128 {
 		return fmt.Errorf("reghelp: proxy.Login exceeds 128 chars")
 	}
-	if len(p.Password) > 256 {
-		return fmt.Errorf("reghelp: proxy.Password exceeds 256 chars")
+	if len(p.Password) > 128 {
+		return fmt.Errorf("reghelp: proxy.Password exceeds 128 chars")
 	}
 	return nil
 }

@@ -17,6 +17,10 @@ import (
 //     parameter is not sent.
 //   - [IntegrityTokenTypeStd] (or "standard", "express") — standard request,
 //     sent as `type=std`.
+//
+// Values are case-insensitive; "default" is the same as classic. Any other
+// value is rejected with an INVALID_PARAM error ([ErrInvalidParameter])
+// before a request is sent.
 type IntegrityTokenRequest struct {
 	AppName        string
 	AppDevice      AppDevice
@@ -48,6 +52,8 @@ func (c *Client) GetIntegrityToken(ctx context.Context, req IntegrityTokenReques
 		params["type"] = "std"
 	case "", "classic", "default":
 		// omit
+	default:
+		return nil, &Error{Code: "INVALID_PARAM", Message: fmt.Sprintf("unknown TokenType %q: use classic or std", req.TokenType)}
 	}
 	if req.Ref != "" {
 		params["ref"] = req.Ref

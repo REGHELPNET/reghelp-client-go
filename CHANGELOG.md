@@ -4,7 +4,37 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.7.0] - 2026-12-14
+
+### Added
+
+- `errors.Is(err, reghelp.ErrNetwork)` now matches an `*Error` with
+  `Code == "NETWORK"`: the connection failed or no response arrived, after all
+  retries. Checks on `Code` keep working.
+- `BoundAttestationStatusResponse.RebindRequired` (`rebind_required` in the
+  response; the older `rebindRequired` is read too): the attestation key bound
+  to the session is no longer available, and the next attestation task in the
+  session gets a new key and a different `KeyboxDeviceID`.
+
+### Fixed
+
+- `WithTimeout` works in any order with `WithHTTPClient`; placed before it,
+  the timeout used to be lost. The timeout is applied after all options, and
+  the `*http.Client` passed to `WithHTTPClient` is no longer modified.
+- Network errors no longer carry the API key. `net/http` puts the request URL,
+  with the `apiKey` parameter, into its errors; the client now replaces the key
+  with `REDACTED` in `err.Error()`, `Message` and `Cause`. `errors.Is` and
+  `errors.As` still reach the underlying error. Other query parameters, such
+  as the reCAPTCHA proxy password, are left as they are.
+- `ProxyConfig.Validate` rejects a password longer than 128 characters, the
+  API's limit. It allowed 256, and the API refused such a request.
+- `GetIntegrityToken` rejects an unknown `TokenType` with an error matching
+  `ErrInvalidParameter` before sending. It used to drop the value silently and
+  send a classic request.
+
+### Changed
+
+- Default User-Agent is now `reghelp-client-go/1.7.0`.
 
 ### Documentation
 
@@ -13,17 +43,12 @@ the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
   webhooks, in English and Russian. It now covers Android Key Attestation,
   the provider registrar API, `HealthCheck`, `BaseURL` and every status call.
 - The README says which errors are not `*reghelp.Error` (`ErrTimeout`,
-  `ErrInvalidJSONResult`, context errors), that a failed connection is an
-  `*Error` with `Code == "NETWORK"`, and that `ErrUnavailable` can come from
-  `GetPushes` / `WaitForPush` too.
+  `ErrInvalidJSONResult`, context errors) and that `ErrUnavailable` can come
+  from `GetPushes` / `WaitForPush` too.
 - The README states that `Get…Token` and `GetEmail` carry no idempotency key
-  and are retried after a timeout, so a retry can create a second task, and
-  that transport errors include the request URL with the API key.
-- Doc comments describe the API contract only; `WithTimeout` documents how it
-  combines with `WithHTTPClient`, and `WithMaxRetries` that it also covers
-  503 on status reads.
-
-No code behaviour changed.
+  and are retried after a timeout, so a retry can create a second task.
+- Doc comments describe the API contract only; `WithMaxRetries` documents that
+  it also covers 503 on status reads.
 
 ## [1.6.3] - 2026-12-14
 

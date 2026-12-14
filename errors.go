@@ -41,6 +41,10 @@ func (e *Error) Error() string {
 func (e *Error) Unwrap() error { return e.Cause }
 
 // Sentinel error codes. Compare with errors.Is(err, reghelp.ErrUnauthorized).
+//
+// ErrNetwork matches an *Error with Code "NETWORK": the connection failed or
+// no response arrived, after all retries. Its Cause holds the transport error
+// with the API key replaced by REDACTED.
 var (
 	ErrUnauthorized      = errors.New("reghelp: invalid api key")
 	ErrRateLimit         = errors.New("reghelp: rate limit exceeded")
@@ -82,6 +86,8 @@ func (e *Error) Is(target error) bool {
 		return e.Status == 503 && e.repeatable
 	case ErrExternalService:
 		return e.Status == 502 || e.Code == "EXTERNAL_ERROR" || e.Code == "UPSTREAM_ERROR"
+	case ErrNetwork:
+		return e.Code == "NETWORK"
 	}
 	return false
 }

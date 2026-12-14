@@ -107,9 +107,10 @@ cli := reghelp.New(apiKey,
 )
 ```
 
-`WithHTTPClient(h *http.Client)` replaces the HTTP client. Options apply in
-order: a `WithTimeout` placed after `WithHTTPClient` changes that client's
-`Timeout`, one placed before it has no effect.
+`WithHTTPClient(h *http.Client)` replaces the HTTP client. `WithTimeout` works
+in any order with it: the timeout applies to this client's requests, and the
+`*http.Client` you passed is not modified. Without `WithTimeout`, that client's
+own `Timeout` applies.
 
 `cli.HealthCheck(ctx)` sends `GET /health` without the API key and returns
 `true` on HTTP 200. `cli.BaseURL()` returns the configured base URL.
@@ -318,9 +319,9 @@ st, err := cli.GetIntegrityStatus(ctx, task.ID) // st.Token when done
   `aapt dump badging <apk> | grep versionCode` or in Play Console.
 * `TokenType`: leave it empty or set `IntegrityTokenTypeClassic` for a classic
   Play Integrity request; `IntegrityTokenTypeStd` (or `"standard"`,
-  `"express"`) for a standard request.
-* `Nonce` length and `AppVersionCode` range are checked before sending; a bad
-  value returns an error matching `ErrInvalidParameter`.
+  `"express"`) for a standard request. Case does not matter.
+* `Nonce` length, `AppVersionCode` range and `TokenType` are checked before
+  sending; a bad value returns an error matching `ErrInvalidParameter`.
 
 Supported applications and their `cloudProjectNumber` are listed at
 <https://reghelp.net/api-docs>.
@@ -366,7 +367,8 @@ task, err := cli.GetRecaptchaMobileToken(ctx, reghelp.RecaptchaMobileRequest{
 st, err := cli.GetRecaptchaMobileStatus(ctx, task.ID) // st.Token when done
 ```
 
-`ProxyConfig.Validate()` checks the proxy before sending.
+`ProxyConfig.Validate()` checks the proxy before sending; a password longer
+than 128 characters is rejected there.
 `RecaptchaMobileRequest` also takes `Ref` and `Webhook`.
 
 ## Provider registrar API
@@ -429,6 +431,9 @@ attestation, err := cli.GetBoundAttestationStatus(ctx, "whatsapp", att.ID, "my-s
 * `BoundAttestationStatusResponse.KeyboxDeviceID` is an opaque `kb_<hex>` id of
   the attestation key bound to the session: stable while the binding keeps that
   key, different after a rebind, empty when none is bound.
+  `RebindRequired == true` means that key is no longer available: the next
+  attestation task in the session gets a new key and a different
+  `KeyboxDeviceID`.
 * `RequestID` on the three registrar create requests is sent as the
   `Idempotency-Key` header: a repeat with the same key and the same parameters
   returns the original result instead of a second task. Without `RequestID` no
@@ -497,6 +502,7 @@ Match them with `errors.Is`:
 | `ErrMaintenance` | `MAINTENANCE_MODE`. |
 | `ErrExternalService` | HTTP 502, `EXTERNAL_ERROR` or `UPSTREAM_ERROR`. |
 | `ErrUnavailable` | Temporary HTTP 503 on a status read or `GetPushes` after all retries; see `RetryAfter`. |
+| `ErrNetwork` | `Code == "NETWORK"`: the connection failed or no response arrived, after all retries; the transport error is in `Cause`. |
 
 Other errors are not `*reghelp.Error`:
 
@@ -506,9 +512,6 @@ Other errors are not `*reghelp.Error`:
   HTML error page in front of the API;
 * errors matching `ctx.Err()` when the context is canceled;
 * a validation error from `ProxyConfig.Validate()`.
-
-A failed connection after all retries is an `*Error` with `Code == "NETWORK"`
-and the transport error in `Cause`.
 
 An HTTP 402 (insufficient balance) has no sentinel: check `apiErr.Status == 402`.
 
@@ -523,16 +526,20 @@ case errors.Is(err, reghelp.ErrUnavailable):
 	// status read failed, the task is not lost: ask again later
 case errors.As(err, &apiErr) && apiErr.Status == 402:
 	// top up the balance
-case errors.As(err, &apiErr) && apiErr.Code == "NETWORK":
+case errors.Is(err, reghelp.ErrNetwork):
 	// connection failed
 case err != nil:
 	// anything else
 }
 ```
 
-Transport errors from `net/http` include the request URL, and the URL carries
-the `apiKey` parameter. Do not log `Cause` or `err.Error()` of a network error
-where others can read it.
+`net/http` puts the request URL, with the `apiKey` parameter, into its
+errors. The client replaces the key with `REDACTED` in `err.Error()`,
+`Message` and `Cause` of a network error. `errors.Is` and `errors.As` still
+reach the underlying error, for example `context.DeadlineExceeded`,
+`*net.OpError` or a `*url.Error` with the cleaned URL. The other query
+parameters stay in the URL, the reCAPTCHA proxy login and password among them,
+so keep network errors of such requests out of logs others can read.
 
 ## Support
 
@@ -573,9 +580,10 @@ go get github.com/REGHELPNET/reghelp-client-go@latest
 `reghelp.New(apiKey, opts...)`. Опции: `WithBaseURL` (по умолчанию
 `https://api.reghelp.net`), `WithTimeout` (таймаут HTTP-запроса, по умолчанию
 30 с), `WithMaxRetries` (по умолчанию 3, 0 — без повторов), `WithRetryDelay`
-(базовая пауза, по умолчанию 1 с), `WithUserAgent`, `WithHTTPClient`. Опции
-применяются по порядку: `WithTimeout` после `WithHTTPClient` меняет `Timeout`
-переданного клиента, до него — ни на что не влияет.
+(базовая пауза, по умолчанию 1 с), `WithUserAgent`, `WithHTTPClient`.
+`WithTimeout` действует в любом порядке с `WithHTTPClient`: таймаут применяется
+к запросам этого клиента, а переданный `*http.Client` не меняется. Без
+`WithTimeout` действует собственный `Timeout` переданного клиента.
 
 `HealthCheck(ctx)` шлёт `GET /health` без ключа и возвращает `true` на
 HTTP 200. Все методы принимают `context.Context`, отмена контекста
@@ -660,7 +668,8 @@ REGHelp нет, расшифровать тело мы не можем; на And
 AppVersionCode, TokenType, Ref, Webhook})`. `Nonce` — URL-safe Base64, 16–500
 символов. `AppVersionCode` обязателен (versionCode целевого APK,
 1..2147483647). `TokenType`: пусто или `IntegrityTokenTypeClassic` —
-классический запрос, `IntegrityTokenTypeStd` — стандартный. Приложения и их
+классический запрос, `IntegrityTokenTypeStd` — стандартный; любое другое
+значение возвращает `ErrInvalidParameter` без запроса. Приложения и их
 `cloudProjectNumber` — <https://reghelp.net/api-docs>.
 
 ## Android Key Attestation
@@ -676,7 +685,8 @@ base64 склеенных DER), `LeafPrivateKeyB64` (base64 PKCS#8), `Sign` (п�
 `GetRecaptchaMobileToken(ctx, RecaptchaMobileRequest{AppName, AppDevice,
 AppKey, AppAction, Proxy, Ref, Webhook})`. `Proxy` необязателен: `Type`
 (HTTP, HTTPS, SOCKS4, SOCKS5), `Address`, `Port`, `Login`, `Password` (пароль до
-128 символов).
+128 символов). `ProxyConfig.Validate()` отклоняет более длинный пароль до
+отправки запроса.
 
 ## API регистратора
 
@@ -689,7 +699,9 @@ Play Integrity и цепочки Key Attestation. Идентификатор с�
   `Status == "not_found"`, а не ошибку.
 * `KeyboxDeviceID` в `BoundAttestationStatusResponse` — непрозрачный
   `kb_<hex>` ключа аттестации сессии: не меняется, пока привязка держит ключ,
-  меняется после перепривязки.
+  меняется после перепривязки. `RebindRequired == true` значит, что ключ
+  больше недоступен: следующая задача аттестации в этой сессии получит новый
+  ключ и другой `KeyboxDeviceID`.
 * `RequestID` трёх создающих запросов уходит заголовком `Idempotency-Key`:
   повтор с тем же ключом и параметрами возвращает исходный результат. Без
   `RequestID` ключ не отправляется.
@@ -721,13 +733,20 @@ Play Integrity и цепочки Key Attestation. Идентификатор с�
 Ошибки API — `*reghelp.Error` (`Status`, `Code`, `Message`, `Raw`, `Cause`,
 `RetryAfter`), сравниваются через `errors.Is` с `ErrUnauthorized`,
 `ErrRateLimit`, `ErrInvalidParameter`, `ErrTaskNotFound`, `ErrServiceDisabled`,
-`ErrMaintenance`, `ErrExternalService`, `ErrUnavailable`. Отдельно:
+`ErrMaintenance`, `ErrExternalService`, `ErrUnavailable`, `ErrNetwork`.
+`ErrNetwork` — `*Error` с `Code == "NETWORK"`: не удалось соединение или не
+пришёл ответ после всех повторов, ошибка транспорта лежит в `Cause`. Отдельно:
 `ErrTimeout` (истекло ожидание), `ErrInvalidJSONResult` (ответ не JSON),
-ошибки контекста. Неудачное соединение — `*Error` с `Code == "NETWORK"`.
+ошибки контекста.
 HTTP 402 (не хватает баланса) — `apiErr.Status == 402`.
 
-Ошибки транспорта `net/http` содержат адрес запроса, а в нём — параметр
-`apiKey`. Не пишите такие ошибки в общедоступные логи.
+`net/http` вставляет в свои ошибки адрес запроса с параметром `apiKey`.
+Клиент заменяет ключ на `REDACTED` в `err.Error()`, `Message` и `Cause`
+сетевой ошибки. `errors.Is` и `errors.As` по-прежнему находят исходную ошибку:
+`context.DeadlineExceeded`, `*net.OpError` или `*url.Error` с очищенным
+адресом. Остальные параметры остаются в адресе, в том числе логин и пароль
+прокси у reCAPTCHA, поэтому сетевые ошибки таких запросов не пишите в
+общедоступные логи.
 
 ## Поддержка
 

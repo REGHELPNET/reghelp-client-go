@@ -115,6 +115,9 @@ type BoundIntegrityStatusResponse struct {
 // KeyboxDeviceID is an opaque "kb_<hex>" id of the attestation key bound to
 // the session: stable while the binding keeps that key, different after a
 // rebind, meaningful only within this session, and empty when none is bound.
+// RebindRequired is true when that key is no longer available: the next
+// attestation task in the session gets a new key and a different
+// KeyboxDeviceID.
 type BoundAttestationStatusResponse struct {
 	ID                 string         `json:"id,omitempty"`
 	Status             TaskStatus     `json:"status"`
@@ -122,6 +125,7 @@ type BoundAttestationStatusResponse struct {
 	Sign               string         `json:"sign,omitempty"`
 	LeafPrivateKeyB64  string         `json:"leafPrivateKeyB64,omitempty"`
 	KeyboxDeviceID     string         `json:"keyboxDeviceId,omitempty"`
+	RebindRequired     bool           `json:"rebind_required,omitempty"`
 	RegistrarSessionID string         `json:"registrarSessionId,omitempty"`
 	ProfileID          string         `json:"profile_id,omitempty"`
 	DeviceProfile      map[string]any `json:"device_profile,omitempty"`
@@ -374,6 +378,10 @@ func (c *Client) GetBoundAttestationStatus(ctx context.Context, provider, taskID
 	out := &BoundAttestationStatusResponse{}
 	if err := decode(raw, out); err != nil {
 		return nil, err
+	}
+	// Older responses spell the marker rebindRequired.
+	if legacy, _ := raw["rebindRequired"].(bool); legacy {
+		out.RebindRequired = true
 	}
 	return out, nil
 }

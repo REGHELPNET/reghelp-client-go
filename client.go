@@ -27,6 +27,8 @@ type Client struct {
 	retryDelay time.Duration
 	// userAgent is set on every request. Override with Option [WithUserAgent].
 	userAgent string
+	// timeout is set by [WithTimeout] and applied once all options have run.
+	timeout time.Duration
 }
 
 // Option customizes the [Client] returned by [New].
@@ -43,6 +45,7 @@ func WithBaseURL(u string) Option {
 
 // WithHTTPClient supplies a custom *http.Client. The client must honor
 // context cancellation — i.e., its Transport should propagate ctx deadlines.
+// Its Timeout is used as is unless [WithTimeout] is also given.
 func WithHTTPClient(h *http.Client) Option {
 	return func(c *Client) {
 		if h != nil {
@@ -51,13 +54,14 @@ func WithHTTPClient(h *http.Client) Option {
 	}
 }
 
-// WithTimeout sets the per-request timeout on the client's *http.Client
-// (default 30s). Options apply in order: passed after [WithHTTPClient] it
-// changes that client's Timeout; passed before it, it has no effect.
+// WithTimeout sets the per-request HTTP timeout (default 30s). It works in
+// any order with [WithHTTPClient]: the timeout replaces the Timeout of the
+// supplied client for requests made by this Client, and the *http.Client you
+// passed is not modified.
 func WithTimeout(d time.Duration) Option {
 	return func(c *Client) {
 		if d > 0 {
-			c.httpClient.Timeout = d
+			c.timeout = d
 		}
 	}
 }
@@ -92,7 +96,8 @@ func WithUserAgent(ua string) Option {
 	}
 }
 
-// New returns a Client bound to apiKey. Options are applied in order.
+// New returns a Client bound to apiKey. Options are applied in order; the
+// [WithTimeout] value is applied after all of them.
 func New(apiKey string, opts ...Option) *Client {
 	c := &Client{
 		apiKey:     apiKey,
@@ -100,10 +105,18 @@ func New(apiKey string, opts ...Option) *Client {
 		httpClient: &http.Client{Timeout: 30 * time.Second},
 		maxRetries: 3,
 		retryDelay: time.Second,
-		userAgent:  "reghelp-client-go/1.6.3",
+		userAgent:  "reghelp-client-go/1.7.0",
 	}
 	for _, o := range opts {
 		o(c)
+	}
+	if c.timeout > 0 && c.httpClient.Timeout != c.timeout {
+		// Copy rather than mutate: the *http.Client may be shared with the
+		// caller's own code. The copy keeps its Transport, so connections are
+		// still pooled.
+		hc := *c.httpClient
+		hc.Timeout = c.timeout
+		c.httpClient = &hc
 	}
 	return c
 }
@@ -121,7 +134,7 @@ func (c *Client) HealthCheck(ctx context.Context) (bool, error) {
 	req.Header.Set("User-Agent", c.userAgent)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return false, &Error{Code: "NETWORK", Message: err.Error(), Cause: err}
+		return false, c.networkError(err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
@@ -177,7 +190,7 @@ func (c *Client) doMethod(
 	for attempt := 0; attempt <= c.maxRetries; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, method, full, nil)
 		if err != nil {
-			return nil, err
+			return nil, c.redactError(err) // a URL parse error quotes the URL
 		}
 		req.Header.Set("User-Agent", c.userAgent)
 		req.Header.Set("Accept", "application/json")
@@ -189,7 +202,7 @@ func (c *Client) doMethod(
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
-			lastErr = &Error{Code: "NETWORK", Message: err.Error(), Cause: err}
+			lastErr = c.networkError(err)
 			if attempt < c.maxRetries && ctx.Err() == nil {
 				c.backoff(attempt)
 				continue
