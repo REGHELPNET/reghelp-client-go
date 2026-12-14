@@ -53,9 +53,9 @@ func (c *Client) GetPushStatus(ctx context.Context, taskID string) (*PushStatusR
 // refunds, and it may be polled faster than the status.
 //
 // A nil PushesUntil means the task was not listened on, and no notification can
-// ever appear for it -- reception works on iOS (APNs) and is being rolled out on
-// Android (FCM), and even within one platform a task can land on a node without
-// it, which is a normal answer rather than an error. A non-empty PushesClosed
+// ever appear for it -- reception works on iOS (APNs) and on Android (FCM), and
+// even within one platform a task can land on a node without it, which is a
+// normal answer rather than an error. A non-empty PushesClosed
 // means reception has stopped and polling can end.
 //
 // Whether a body is readable is decided by your device registration, not by the

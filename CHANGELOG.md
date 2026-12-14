@@ -4,6 +4,20 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.3] - 2026-12-14
+
+### Documentation
+
+- Reception works on Android (FCM) as well as iOS (APNs); every place that said
+  it was being rolled out now says it works.
+- On Android the registration key is mandatory, so an encrypted body is the
+  normal case there; `PushType` is empty on FCM and `MessageID` is hex only on
+  APNs.
+
+### Changed
+
+- Default User-Agent is now `reghelp-client-go/1.6.3`. No other code changed.
+
 ## [1.6.2] - 2026-12-14
 
 ### Documentation
