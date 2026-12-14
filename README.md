@@ -311,6 +311,7 @@ task, err := cli.GetIntegrityToken(ctx, reghelp.IntegrityTokenRequest{
 	Nonce:          nonce,
 	AppVersionCode: 12345,                      // required: versionCode of the target APK
 	TokenType:      reghelp.IntegrityTokenTypeStd, // optional, see below
+	AndroidSDK:     35,                            // optional: matching Android API level
 })
 st, err := cli.GetIntegrityStatus(ctx, task.ID) // st.Token when done
 ```
@@ -322,6 +323,9 @@ st, err := cli.GetIntegrityStatus(ctx, task.ID) // st.Token when done
   `"express"`) for a standard request. Case does not matter.
 * `Nonce` length, `AppVersionCode` range and `TokenType` are checked before
   sending; a bad value returns an error matching `ErrInvalidParameter`.
+* `AndroidSDK`: optional integer from 1 to 100. A matching Integrity profile
+  is required; if none is available, the API returns HTTP 409 with
+  `INTEGRITY_SDK_UNAVAILABLE`. Zero keeps the default profile selection.
 
 Supported applications and their `cloudProjectNumber` are listed at
 <https://reghelp.net/api-docs>.
@@ -665,12 +669,14 @@ REGHelp нет, расшифровать тело мы не можем; на And
 ## Play Integrity
 
 `GetIntegrityToken(ctx, IntegrityTokenRequest{AppName, AppDevice, Nonce,
-AppVersionCode, TokenType, Ref, Webhook})`. `Nonce` — URL-safe Base64, 16–500
+AppVersionCode, AndroidSDK, TokenType, Ref, Webhook})`. `Nonce` — URL-safe Base64, 16–500
 символов. `AppVersionCode` обязателен (versionCode целевого APK,
 1..2147483647). `TokenType`: пусто или `IntegrityTokenTypeClassic` —
 классический запрос, `IntegrityTokenTypeStd` — стандартный; любое другое
 значение возвращает `ErrInvalidParameter` без запроса. Приложения и их
-`cloudProjectNumber` — <https://reghelp.net/api-docs>.
+`cloudProjectNumber` — <https://reghelp.net/api-docs>. `AndroidSDK` — необязательный
+уровень Android API от 1 до 100; ноль оставляет обычный выбор профиля. Если
+подходящего профиля нет, API вернёт HTTP 409 с `INTEGRITY_SDK_UNAVAILABLE`.
 
 ## Android Key Attestation
 

@@ -60,8 +60,8 @@ func TestGetPushToken_ParamsAndDecode(t *testing.T) {
 	cli, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		for k, want := range map[string]string{
-			"appName":   "tgiOS",
-			"appDevice": "iOS",
+			"appName":    "tgiOS",
+			"appDevice":  "iOS",
 			"appVersion": "12.7",
 			"appBuild":   "32933",
 			"ref":        "promo",
@@ -223,6 +223,42 @@ func TestIntegrity_ValidatesAppVersionCode(t *testing.T) {
 	})
 	if !errors.Is(err, ErrInvalidParameter) {
 		t.Errorf("expected ErrInvalidParameter, got %v", err)
+	}
+}
+
+func TestIntegrity_AndroidSDKOptionalAndValidated(t *testing.T) {
+	requests := 0
+	cli, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		want := ""
+		if requests == 2 {
+			want = "35"
+		}
+		if got := r.URL.Query().Get("androidSdk"); got != want {
+			t.Errorf("androidSdk = %q, want %q", got, want)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": "success", "id": "int-1", "service": "integrity",
+			"product": "tg", "price": 0.1, "balance": 9.0,
+		})
+	})
+	base := IntegrityTokenRequest{AppName: "tg", AppDevice: AppDeviceAndroid,
+		Nonce: strings.Repeat("a", 32), AppVersionCode: 12345}
+	if _, err := cli.GetIntegrityToken(context.Background(), base); err != nil {
+		t.Fatal(err)
+	}
+	base.AndroidSDK = 35
+	if _, err := cli.GetIntegrityToken(context.Background(), base); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []int{-1, 101} {
+		base.AndroidSDK = value
+		if _, err := cli.GetIntegrityToken(context.Background(), base); !errors.Is(err, ErrInvalidParameter) {
+			t.Errorf("AndroidSDK %d: expected ErrInvalidParameter, got %v", value, err)
+		}
+	}
+	if requests != 2 {
+		t.Fatalf("requests = %d, want 2", requests)
 	}
 }
 

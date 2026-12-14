@@ -390,7 +390,7 @@ func TestGetIntegrityToken_KnownTokenTypes(t *testing.T) {
 // ── Version ─────────────────────────────────────────────────────────────────
 
 func TestDefaultUserAgentVersion(t *testing.T) {
-	if ua := New("k").userAgent; ua != "reghelp-client-go/1.7.0" {
+	if ua := New("k").userAgent; ua != "reghelp-client-go/1.8.0" {
 		t.Fatalf("default User-Agent = %q", ua)
 	}
 }

@@ -4,6 +4,19 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-14
+
+### Added
+
+- `IntegrityTokenRequest.AndroidSDK` optionally selects an Android API level
+  (1..100) and sends `androidSdk`. Zero retains the default profile selection.
+  The API returns HTTP 409 `INTEGRITY_SDK_UNAVAILABLE` when no matching
+  Integrity profile is available.
+
+### Changed
+
+- Default User-Agent is now `reghelp-client-go/1.8.0`.
+
 ## [1.7.0] - 2026-12-14
 
 ### Added

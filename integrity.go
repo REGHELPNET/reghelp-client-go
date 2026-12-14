@@ -26,6 +26,7 @@ type IntegrityTokenRequest struct {
 	AppDevice      AppDevice
 	Nonce          string // URL-safe Base64, 16..500 chars
 	AppVersionCode int    // 1..2_147_483_647 (mandatory)
+	AndroidSDK     int    // optional Android API level, 1..100; zero omits it
 	TokenType      IntegrityTokenType
 	Ref            string
 	Webhook        string
@@ -36,6 +37,9 @@ func (c *Client) GetIntegrityToken(ctx context.Context, req IntegrityTokenReques
 	if req.AppVersionCode < 1 || req.AppVersionCode > 2_147_483_647 {
 		return nil, &Error{Code: "INVALID_PARAM", Message: "AppVersionCode must be in range 1..2_147_483_647"}
 	}
+	if req.AndroidSDK < 0 || req.AndroidSDK > 100 {
+		return nil, &Error{Code: "INVALID_PARAM", Message: "AndroidSDK must be in range 1..100 when set"}
+	}
 	if l := len(req.Nonce); l < 16 || l > 500 {
 		return nil, &Error{Code: "INVALID_PARAM", Message: fmt.Sprintf("Nonce length must be 16..500, got %d", l)}
 	}
@@ -45,6 +49,9 @@ func (c *Client) GetIntegrityToken(ctx context.Context, req IntegrityTokenReques
 		"appDevice":      string(req.AppDevice),
 		"nonce":          req.Nonce,
 		"appVersionCode": strconv.Itoa(req.AppVersionCode),
+	}
+	if req.AndroidSDK != 0 {
+		params["androidSdk"] = strconv.Itoa(req.AndroidSDK)
 	}
 	// Server default is Classic; only forward `type` for the STD/express flow.
 	switch strings.ToLower(string(req.TokenType)) {
