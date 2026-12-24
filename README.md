@@ -7,7 +7,7 @@
 Go client for the REGHelp Key API (`https://api.reghelp.net`): push and VoIP
 push tokens, notifications received on an issued token, iCloud and Gmail
 addresses with verification codes, Google Play Integrity tokens, Android Key
-Attestation, reCAPTCHA Mobile and the provider registrar API. Standard library
+Attestation, reCAPTCHA Mobile and the universal and provider registrar APIs. Standard library
 only.
 
 ```bash
@@ -34,11 +34,12 @@ import "github.com/REGHELPNET/reghelp-client-go" // package reghelp
 10. [Play Integrity](#play-integrity)
 11. [Android Key Attestation](#android-key-attestation)
 12. [reCAPTCHA Mobile](#recaptcha-mobile)
-13. [Provider registrar API](#provider-registrar-api)
+13. [Universal registrar API](#universal-registrar-api)
+14. [Provider registrar API](#provider-registrar-api)
     — [One device profile for Integrity and Attestation](#one-device-profile-for-integrity-and-attestation)
-14. [Webhooks](#webhooks)
-15. [Automatic retries](#automatic-retries)
-16. [Errors](#errors)
+15. [Webhooks](#webhooks)
+16. [Automatic retries](#automatic-retries)
+17. [Errors](#errors)
 
 ## Quick start
 
@@ -380,6 +381,54 @@ st, err := cli.GetRecaptchaMobileStatus(ctx, task.ID) // st.Token when done
 `ProxyConfig.Validate()` checks the proxy before sending; a password longer
 than 128 characters is rejected there.
 `RecaptchaMobileRequest` also takes `Ref` and `Webhook`.
+
+## Universal registrar API
+
+Use `/registrar/*` for any connected Android app with Integrity and
+Attestation enabled. One `RegistrarSessionID` (6–160 characters) holds the
+device profile for both task types. `StartUniversalRegistrar` binds it;
+`GetUniversalIntegrityToken` can also open a session when `AppName` is set.
+Attestation requires an existing binding.
+
+```go
+session := "my-session-0001"
+binding, err := cli.StartUniversalRegistrar(ctx, reghelp.UniversalRegistrarStartRequest{
+	RegistrarSessionID: session, AppName: "wa",
+})
+if err != nil { log.Fatal(err) }
+task, err := cli.GetUniversalIntegrityToken(ctx, reghelp.UniversalIntegrityTokenRequest{
+	RegistrarSessionID: session, RequestHash: requestHash,
+}) // TokenType defaults to Standard
+if err != nil { log.Fatal(err) }
+integrity, err := cli.GetUniversalIntegrityStatus(ctx, task.ID, session)
+if err != nil { log.Fatal(err) }
+att, err := cli.GetUniversalAttestationToken(ctx, reghelp.UniversalAttestationTokenRequest{
+	RegistrarSessionID: session, AuthKey: authKey, Enc: bodyBase64,
+})
+if err != nil { log.Fatal(err) }
+result, err := cli.GetUniversalAttestationStatus(ctx, att.ID, session)
+if err != nil { log.Fatal(err) }
+// Poll both status methods until Status is done or error.
+// On done, result.Authorization is the chain and result.Sign signs Enc.
+_, _, _ = binding, integrity, result
+```
+
+For Classic Integrity, set `Nonce` and `TokenType: reghelp.IntegrityTokenTypeClassic`.
+`AppVersionCode` is optional (zero selects the current build). The task create
+requests also accept `Ref`, `Webhook` and `RequestID`. `Enc` is Base64 in the
+query; the API accepts at most **16,384 characters**, including an
+8,192-character body. The client URL-encodes it. An unknown binding returns
+HTTP 404. Status calls require the same session and task ID. The older
+provider methods below remain available and use their own bindings.
+
+| Method | Endpoint | Returns |
+|--------|----------|---------|
+| `StartUniversalRegistrar(ctx, UniversalRegistrarStartRequest)` | `/registrar/start` | `*RegistrarBindingResponse` |
+| `GetUniversalRegistrarBinding(ctx, sessionID)` | `/registrar/getBinding` | `*RegistrarBindingResponse` |
+| `GetUniversalIntegrityToken(ctx, UniversalIntegrityTokenRequest)` | `/registrar/integrity/getToken` | `*BoundArtifactTaskResponse` |
+| `GetUniversalIntegrityStatus(ctx, taskID, sessionID)` | `/registrar/integrity/getStatus` | `*BoundIntegrityStatusResponse` |
+| `GetUniversalAttestationToken(ctx, UniversalAttestationTokenRequest)` | `/registrar/attestation/getToken` | `*BoundArtifactTaskResponse` |
+| `GetUniversalAttestationStatus(ctx, taskID, sessionID)` | `/registrar/attestation/getStatus` | `*BoundAttestationStatusResponse` |
 
 ## Provider registrar API
 
@@ -739,6 +788,21 @@ AppKey, AppAction, Proxy, Ref, Webhook})`. `Proxy` необязателен: `Ty
 (HTTP, HTTPS, SOCKS4, SOCKS5), `Address`, `Port`, `Login`, `Password` (пароль до
 128 символов). `ProxyConfig.Validate()` отклоняет более длинный пароль до
 отправки запроса.
+
+## Универсальный API регистратора
+
+Методы `/registrar/*` работают для любого подключённого Android-приложения,
+у которого включены Integrity и Attestation. Один `RegistrarSessionID`
+закрепляет профиль для обеих задач. Вызовите `StartUniversalRegistrar`,
+затем `GetUniversalIntegrityToken` с `RequestHash` для Standard или с `Nonce`
+и `TokenType: IntegrityTokenTypeClassic` для Classic. После этого вызовите
+`GetUniversalAttestationToken` с `AuthKey` и `Enc`. Опросите оба статуса
+до `done` или `error`: `Authorization` содержит цепочку, `Sign` — подпись `Enc`.
+
+`AppVersionCode` необязателен. `Enc` передаётся в Base64 и может содержать
+до **16 384 символов**; значение длиной 8192 символа проходит без обрезки.
+Все шесть методов перечислены в [английской части](#universal-registrar-api).
+Старые методы с `Provider` сохраняют свои привязки.
 
 ## API регистратора
 

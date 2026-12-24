@@ -4,6 +4,27 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-24
+
+### Added
+
+- Six universal Registrar methods under `/registrar`, with one
+  `RegistrarSessionID` shared by Play Integrity and Key Attestation for any
+  connected app. Standard sends `requestHash` (or `nonce`); Classic sends
+  `nonce`. App version, reference, webhook and idempotency key are optional.
+- `UniversalAttestationTokenRequest.Enc` forwards up to 16,384 Base64
+  characters; `GetUniversalAttestationStatus` exposes the resulting `Sign`.
+
+### Verified
+
+- Universal and existing WhatsApp attestation methods preserve an
+  8,192-character `Enc` and parse `Sign` from `getStatus`.
+- Existing provider-scoped Registrar methods remain available.
+
+### Changed
+
+- Default User-Agent is now `reghelp-client-go/1.10.0`.
+
 ## [1.9.0] - 2026-12-14
 
 ### Added
