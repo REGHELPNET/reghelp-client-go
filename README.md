@@ -129,12 +129,14 @@ Every paid service works the same way:
    for it with `WaitForResult`, or receive a [webhook](#webhooks).
 
 Task statuses (`TaskStatus`): `wait`, `pending`, `submitted`, `running`,
-`processing`, `done`, `error`. Only `done` and `error` are final
-(`TaskStatus.IsTerminal()`).
+`processing`, `done`, `error`, `timeout`. Only `done`, `error` and `timeout`
+are final (`TaskStatus.IsTerminal()`). `timeout` (`TaskStatusTimeout`) is
+reported only for [email](#email) tasks; handle it the same way as `error`.
 
 Status calls return the response as is, even when `Status` is
-`TaskStatusError`: check `Status` and read `Message` for the reason. They return
-an error only when the request itself fails (see [Errors](#errors)).
+`TaskStatusError` or `TaskStatusTimeout`: check `Status` and read `Message` for
+the reason. They return an error only when the request itself fails (see
+[Errors](#errors)).
 
 ```go
 res, err := cli.WaitForResult(ctx, task.ID, reghelp.ServicePush, 180*time.Second, 2*time.Second)
@@ -156,7 +158,8 @@ type-assert it to the concrete type:
 
 When the timeout runs out first, the error matches `ErrTimeout`
 (`errors.Is`). The task keeps running and can be read later with its status
-call.
+call. `ErrTimeout` is about the wait itself and is unrelated to the `timeout`
+task status, which is returned like any other final status, with a nil error.
 
 ## Balance
 
@@ -301,6 +304,20 @@ matches `ErrExternalService`.
 `EmailGetResponse` carries `ID`, `Email`, `Service`, `Product`, `Price`,
 `Balance`. `EmailStatusResponse` adds `Email` and `Code` to the task status.
 `EmailRequest` also takes `Ref` and `Webhook`.
+
+When the code does not arrive in time, the task ends with `Message` equal to
+`"TIMEOUT"` and `Status` either `TaskStatusTimeout` or `TaskStatusError`. Both
+are final and `Code` stays empty, so check for `TaskStatusDone` before reading
+it:
+
+```go
+st := res.(*reghelp.EmailStatusResponse)
+if st.Status == reghelp.TaskStatusDone {
+	fmt.Println(st.Code)
+} else { // TaskStatusError or TaskStatusTimeout
+	fmt.Println("no code:", st.Message)
+}
+```
 
 ## Play Integrity
 
@@ -691,14 +708,18 @@ HTTP 200. Все методы принимают `context.Context`, отмена
 ожидается через `WaitForResult` или приходит [вебхуком](#вебхуки).
 
 Статусы (`TaskStatus`): `wait`, `pending`, `submitted`, `running`,
-`processing`, `done`, `error`; конечные — `done` и `error`
-(`TaskStatus.IsTerminal()`). Метод статуса возвращает ответ как есть, даже при
-`TaskStatusError`: проверяйте `Status`, причина — в `Message`.
+`processing`, `done`, `error`, `timeout`; конечные — `done`, `error` и
+`timeout` (`TaskStatus.IsTerminal()`). Статус `timeout` (`TaskStatusTimeout`)
+бывает только у задач [почты](#почта); обращайтесь с ним так же, как с `error`.
+Метод статуса возвращает ответ как есть, даже при `TaskStatusError` и
+`TaskStatusTimeout`: проверяйте `Status`, причина — в `Message`.
 
 `WaitForResult(ctx, taskID, service, timeout, pollInterval)` возвращает
 `AnyStatus`, который приводится к конкретному типу (таблица в английской
 части). Нулевой таймаут — 180 с, нулевой интервал — 2 с. По таймауту ошибка
-совпадает с `ErrTimeout`; задача при этом продолжает выполняться.
+совпадает с `ErrTimeout`; задача при этом продолжает выполняться. `ErrTimeout`
+относится к самому ожиданию и не связан со статусом задачи `timeout`: тот
+возвращается как любой другой конечный статус, без ошибки.
 
 ## Push-токены
 
@@ -756,6 +777,11 @@ REGHelp нет, расшифровать тело мы не можем; на And
 сразу возвращает адрес; код подтверждения — в `EmailStatusResponse.Code`
 через `GetEmailStatus` или `WaitForResult(..., ServiceEmail, ...)`.
 Отключённый тип почты — ошибка `ErrServiceDisabled`.
+
+Если код не пришёл вовремя, задача заканчивается с `Message == "TIMEOUT"` и
+статусом `TaskStatusTimeout` или `TaskStatusError`. Оба статуса конечные,
+`Code` остаётся пустым, поэтому перед чтением кода проверяйте
+`TaskStatusDone`.
 
 ## Play Integrity
 

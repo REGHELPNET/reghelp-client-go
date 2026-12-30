@@ -43,7 +43,7 @@ type EmailGetResponse struct {
 
 // StatusResponse is the common part of the task status responses. Concrete
 // token / code fields are populated only when Status == TaskStatusDone; on
-// TaskStatusError, Message carries the reason.
+// TaskStatusError and TaskStatusTimeout, Message carries the reason.
 type StatusResponse struct {
 	ID      string     `json:"id"`
 	Status  TaskStatus `json:"status"`

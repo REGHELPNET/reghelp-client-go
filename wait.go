@@ -8,7 +8,10 @@ import (
 )
 
 // WaitForResult polls the matching getStatus endpoint until the task reaches
-// a terminal state (done or error), the deadline elapses, or ctx is canceled.
+// a terminal state (done, error or timeout), the deadline elapses, or ctx is
+// canceled. A failed task is returned, not turned into an error: check Status
+// and read Message. The timeout status is reported only for email tasks whose
+// code did not arrive in time.
 //
 // timeout 0 → 180s (matches Python SDK default).
 // pollInterval 0 → 2s (matches Python SDK default).

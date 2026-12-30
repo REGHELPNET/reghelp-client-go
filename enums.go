@@ -11,11 +11,15 @@ const (
 	TaskStatusProcessing TaskStatus = "processing"
 	TaskStatusDone       TaskStatus = "done"
 	TaskStatusError      TaskStatus = "error"
+	// TaskStatusTimeout is reported only for email tasks, when the
+	// verification code did not arrive in time. Handle it like TaskStatusError.
+	TaskStatusTimeout TaskStatus = "timeout"
 )
 
-// IsTerminal reports whether the task has reached a final state.
+// IsTerminal reports whether the task has reached a final state: done, error
+// or timeout.
 func (s TaskStatus) IsTerminal() bool {
-	return s == TaskStatusDone || s == TaskStatusError
+	return s == TaskStatusDone || s == TaskStatusError || s == TaskStatusTimeout
 }
 
 // ProxyType identifies a proxy scheme accepted by ProxyConfig.

@@ -4,6 +4,32 @@ All notable changes to **reghelp-client-go** will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-31
+
+### Added
+
+- `TaskStatusTimeout` (`"timeout"`): the final status of an email task whose
+  verification code did not arrive in time. `Message` is `"TIMEOUT"`. Handle it
+  the same way as `TaskStatusError`. Other services do not report this status.
+
+### Fixed
+
+- `TaskStatus.IsTerminal()` now reports `true` for `timeout`. `WaitForResult`
+  kept polling an email task with this status until its own deadline and then
+  returned `ErrTimeout`; it now returns the response at once, as it does for
+  `error`.
+
+### Changed
+
+- Default User-Agent is now `reghelp-client-go/1.11.0`.
+
+### Upgrade note
+
+- Code that compares `Status` only with `TaskStatusDone` and `TaskStatusError`
+  should include `TaskStatusTimeout`, or use `IsTerminal()`. An email task
+  whose code did not arrive in time can end with either `timeout` or `error`;
+  `Message` is `"TIMEOUT"` in both.
+
 ## [1.10.0] - 2026-12-24
 
 ### Added

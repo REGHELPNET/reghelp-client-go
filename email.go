@@ -60,6 +60,10 @@ func (c *Client) GetEmail(ctx context.Context, req EmailRequest) (*EmailGetRespo
 }
 
 // GetEmailStatus polls an email-task for the verification code.
+//
+// When the code did not arrive in time the task ends with Message "TIMEOUT"
+// and Status either TaskStatusTimeout or TaskStatusError; handle both the same
+// way.
 func (c *Client) GetEmailStatus(ctx context.Context, taskID string) (*EmailStatusResponse, error) {
 	raw, err := c.do(ctx, "/email/getStatus", map[string]string{"id": taskID}, taskID, true)
 	if err != nil {
